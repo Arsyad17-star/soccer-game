@@ -988,6 +988,11 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.font = `600 13px ${FONT}`;
       ctx.fillText(i === 0 ? 'You  ·  attacks right' : 'Rivals  ·  attacks left', cx + 72, cardY + 50);
     }
+    // V5.1: opaque pill behind "VS" — the attract ball drifts near
+    // screen centre and used to land exactly on this text (title/7).
+    ctx.fillStyle = PALETTE.panel;
+    roundRect(ctx, W / 2 - 26, cardY + cardH / 2 - 16, 52, 32, 10);
+    ctx.fill();
     ctx.textAlign = 'center';
     ctx.font = `800 20px ${FONT}`;
     ctx.fillStyle = '#ffffff';
@@ -1012,7 +1017,13 @@ export function createRenderer(canvas, camMode = 'flat') {
         const d = { rookie: '1 ROOKIE', street: '2 STREET', pro: '3 PRO' }[k];
         return k === (state.difficulty || 'street') ? `[ ${d} ]` : d;
       });
+      // V5.1: opaque pill behind the difficulty row — an attract player
+      // could stand exactly on this line (title/7: a player on "3 PRO").
       ctx.font = `700 16px ${FONT}`;
+      const dw = ctx.measureText(labels.join('    ')).width + 36;
+      ctx.fillStyle = 'rgba(8,12,24,0.72)';
+      roundRect(ctx, W / 2 - dw / 2, 528 - 14, dw, 28, 10);
+      ctx.fill();
       ctx.fillStyle = PALETTE.gold;
       ctx.fillText(labels.join('    '), W / 2, 528);
       ctx.fillStyle = PALETTE.muted;
@@ -1264,7 +1275,10 @@ export function createRenderer(canvas, camMode = 'flat') {
           ctx.fillText('FLOW SHOT!', cGround.x, barY + 20);
         }
       }
-      drawScoreboard(state, ui, screen);
+      // V5.1: no match scoreboard on the title screen — the attract match
+      // behind the menu leaked a live 0-0 score and a running clock above
+      // the KICKOFF! logo, which reads as a bug on a title screen.
+      if (screen !== SCREEN_TITLE) drawScoreboard(state, ui, screen);
       if (screen === SCREEN_PLAY) drawHint(state);
       if (ui.banner) drawBanner(ui.banner, time);
       if (ui.countdown !== null && ui.countdown !== undefined && screen === SCREEN_PLAY) {
