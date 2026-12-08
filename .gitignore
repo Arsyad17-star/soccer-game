@@ -1,3 +1,15 @@
 best-soccer-game-20261207-1600-kit/
 out/
 BRIEF.md
+# V5: never track transcript bundles or usage records in the public repo.
+bundle.tar.gz
+bundle-baseline-v1.tar.gz
+bundle-v2.tar.gz
+bundle-v3.tar.gz
+bundle-v4.tar.gz
+bundle-v5.tar.gz
+muse-usage.jsonl
+muse-usage-v2.jsonl
+muse-usage-v3.jsonl
+muse-usage-v4.jsonl
+muse-usage-v5.jsonl

@@ -55,11 +55,22 @@ export function stageShot(name, world) {
     // V3: freeze the exact frame a Flow Shot is flying — the signature
     // mechanic, gold ball and trail, mid-flight toward goal. A shot that has
     // just left the foot is loose, fast and flagged flowShot.
+    // V5: let the ball fly ~6 more steps after the kick before freezing, so
+    // the trail has points to draw — freezing on the kick frame itself left
+    // a gold ball with an empty trail (verified in frame flow/11).
     const steps = Math.floor(MAX_SIM_SECONDS / STEP);
+    let flying = false;
     for (let i = 0; i < steps; i += 1) {
       world.step(STEP, null);
       const b = world.state.ball;
-      if (b.flowShot && !b.owner && Math.hypot(b.vx, b.vy) > 500) break;
+      if (!flying && b.flowShot && !b.owner && Math.hypot(b.vx, b.vy) > 500) flying = true;
+      if (flying) {
+        for (let j = 0; j < 6; j += 1) {
+          const ev2 = world.step(STEP, null);
+          if (ev2 & (EVENT_GOAL_HOME | EVENT_GOAL_AWAY)) break;
+        }
+        break;
+      }
     }
     return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
   }
@@ -67,11 +78,11 @@ export function stageShot(name, world) {
   if (name === 'flowcharge') {
     // V3 (red-team fix): freeze the frame a Flow Shot is being charged, so
     // the screenshot communicates the signature mechanic: the chain pill
-    // "CHAIN x4 — FLOW SHOT READY", the segmented Flow meter, the "FLOW
+    // "CHAIN x5 — FLOW SHOT READY", the segmented Flow meter, the "FLOW
     // SHOT!" label and the shot-power bar over the carrier. A plain ?shot=flow
     // frame shows only a small gold ball — the label renders only while a
     // shot is held, and the staged UI used to hardcode it away.
-    // Simulate with the AI until the home team holds a 4-pass chain and the
+    // Simulate with the AI until the home team holds a 5-pass chain and the
     // ball, then drive the carrier with a scripted human: one step with any
     // human input makes control follow the ball owner, then shootPress and
     // hold ~0.45 s of charge. If the carrier is tackled mid-charge, the
@@ -90,7 +101,25 @@ export function stageShot(name, world) {
             world.step(STEP, hold);
             if (!world.state.shotCharging) break;
           }
-          if (world.state.shotCharging && world.state.shotCharge > 0.3) charged = true;
+          // V5: prefer a frame where the carrier has some separation
+          // from the nearest opponent — the AI presses the carrier during
+          // the 0.45 s charge, so without this the frozen frame usually
+          // shows two players merged into one blob with the ball hidden.
+          // Strict for the first ~600 search iterations, then lenient:
+          // a hard requirement starved the search (verified: seeds 11/42
+          // ran the full 900 s budget and returned a meaningless 00:00
+          // frame), so after the strict window any real charge is
+          // accepted rather than returning no Flow Shot at all.
+          if (world.state.shotCharging && world.state.shotCharge > 0.3) {
+            const carrier = world.state.ball.owner;
+            let minD = Infinity;
+            for (const p of world.state.players) {
+              if (p.side !== carrier.side) {
+                minD = Math.min(minD, Math.hypot(p.x - carrier.x, p.y - carrier.y));
+              }
+            }
+            if (minD > 34 || i >= 600) charged = true;
+          }
         }
       } else {
         world.step(STEP, null);

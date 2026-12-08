@@ -28,7 +28,7 @@ Then open http://localhost:8080 in a desktop browser.
 
 90-second matches, Neon Azure (cyan/blue) vs Monsters (crimson). Each side fields 3 outfielders plus a goalkeeper. Score more goals before full time. Goals trigger a celebration with confetti, crowd roar, screen shake and hit-stop.
 
-**Skill Chain / Flow Shot:** complete 4 passes in a row without losing the ball, then charge a shot hard, and it becomes a FLOW SHOT — gold, faster, and harder for the keeper to save. The chain meter appears under the scoreboard; losing possession breaks the chain.
+**Skill Chain / Flow Shot:** complete 5 passes in a row without losing the ball, then charge a shot hard, and it becomes a FLOW SHOT — gold, faster, and harder for the keeper to save. The chain meter appears under the scoreboard; losing possession breaks the chain.
 
 ---
 

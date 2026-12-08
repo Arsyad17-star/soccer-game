@@ -695,6 +695,16 @@ export function createWorld(random) {
     controlledPlayer() {
       return state.players[state.controlledIndex];
     },
+    /** The team-mate a pass from the controlled player would go to right
+     *  now (same choice passBall makes), or null when the controlled player
+     *  does not have the ball. The renderer uses it for the pass-target
+     *  indicator — with a follow-camera the receiver is often off-screen,
+     *  and the player needs to see where X will send the ball. */
+    passTarget() {
+      const controlled = state.players[state.controlledIndex];
+      if (!controlled || state.ball.owner !== controlled) return null;
+      return bestPassTarget(controlled);
+    },
     /**
      * Advance the world one fixed step. `human` carries the human player's intent
      * (move direction, sprint, pass, shoot press/release, tackle) or null when the
