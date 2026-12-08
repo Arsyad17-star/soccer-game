@@ -142,15 +142,6 @@ export function createRenderer(canvas, camMode = 'flat') {
       }
     }
     
-    for (const [tx, ty] of [[210, 30], [1010, 22]]) {
-      c.fillStyle = 'rgba(16,20,48,0.9)';
-      c.fillRect(tx - 14, ty, 28, 26);
-      c.beginPath(); c.moveTo(tx - 16, ty); c.lineTo(tx, ty - 10); c.lineTo(tx + 16, ty); c.closePath(); c.fill();
-      c.strokeStyle = 'rgba(16,20,48,0.9)'; c.lineWidth = 2;
-      c.beginPath(); c.moveTo(tx - 10, ty + 26); c.lineTo(tx - 12, PITCH.top); c.moveTo(tx + 10, ty + 26); c.lineTo(tx + 12, PITCH.top); c.stroke();
-      c.fillStyle = 'rgba(254,199,66,0.7)';
-      c.fillRect(tx - 8, ty + 8, 4, 5); c.fillRect(tx + 4, ty + 8, 4, 5);
-    }
     const neonColors = ['#22d3ee', '#ff2e88', '#f2c94c'];
     for (let i = 0; i < 14; i += 1) {
       const bw = 62 + ((i * 37) % 46);
@@ -180,6 +171,20 @@ export function createRenderer(canvas, camMode = 'flat') {
     }
     
     
+    for (const [tx, ty] of [[210, 30], [1010, 22]]) {
+      c.fillStyle = '#232a52';
+      c.strokeStyle = 'rgba(140,160,220,0.6)';
+      c.lineWidth = 1.5;
+      c.beginPath(); c.rect(tx - 14, ty, 28, 26); c.fill(); c.stroke();
+      c.fillStyle = '#232a52';
+      c.beginPath(); c.moveTo(tx - 16, ty); c.lineTo(tx, ty - 10); c.lineTo(tx + 16, ty); c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = '#232a52'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(tx - 10, ty + 26); c.lineTo(tx - 12, PITCH.top); c.moveTo(tx + 10, ty + 26); c.lineTo(tx + 12, PITCH.top); c.stroke();
+      c.fillStyle = 'rgba(254,199,66,0.9)';
+      c.fillRect(tx - 8, ty + 8, 4, 5); c.fillRect(tx + 4, ty + 8, 4, 5);
+      c.fillStyle = '#ff5a5a';
+      c.beginPath(); c.arc(tx, ty - 12, 2.5, 0, Math.PI * 2); c.fill();
+    }
     const moon = c.createRadialGradient(W - 150, 34, 4, W - 150, 34, 44);
     moon.addColorStop(0, 'rgba(255,246,200,0.95)');
     moon.addColorStop(0.35, 'rgba(255,246,200,0.55)');
