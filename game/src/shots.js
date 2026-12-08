@@ -1,0 +1,82 @@
+// The screenshot scenes behind ?shot=start|play|goal|end. Each one plays the real
+// rules forward from a fresh world for a fixed stretch, with the AI driving both
+// teams, so the frame is what a real match looks like and the same seed always
+// gives the same frame. The goal scene stops mid-celebration, the end scene at
+// full time; `banner` tells main.js what to paint over the frame.
+
+import { STEP } from './config.js';
+import { EVENT_GOAL_AWAY, EVENT_GOAL_HOME, EVENT_OVER } from './world.js';
+import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+
+const START_SECONDS = 1.5; // still kickoff formation: a clean title backdrop
+const PLAY_SECONDS = 45;
+const MAX_SIM_SECONDS = 900;
+
+/** Step the world with no human: the AI drives both teams. */
+function simulate(world, seconds, stopWhen) {
+  const steps = Math.floor(seconds / STEP);
+  for (let i = 0; i < steps; i += 1) {
+    const events = world.step(STEP, null);
+    if (stopWhen && stopWhen(events, world.state)) return events;
+  }
+  return 0;
+}
+
+export function stageShot(name, world) {
+  world.reset();
+  if (name !== 'play' && name !== 'goal' && name !== 'end') {
+    // Title screen over a live pitch: the AI plays behind the menu.
+    simulate(world, START_SECONDS);
+    return { screen: SCREEN_TITLE, best: { wins: 2, mostGoals: 3 }, banner: null, celebration: 0 };
+  }
+
+  if (name === 'play') {
+    // Stop on an attacking frame: the ball in the final third with a player on
+    // it, so the cover shows a match that is clearly being played, not a
+    // midfield stroll. Falls back to a plain mid-match frame if none appears.
+    let elapsed = 0;
+    const steps = Math.floor(PLAY_SECONDS / STEP);
+    for (let i = 0; i < steps; i += 1) {
+      world.step(STEP, null);
+      elapsed += STEP;
+      const s = world.state;
+      if (elapsed > 8 && s.phase === 'play' && s.ball.owner && s.ball.owner.role !== 'keeper' && (s.ball.x > 940 || s.ball.x < 340)) break;
+    }
+    return { screen: SCREEN_PLAY, best: { wins: 2, mostGoals: 3 }, banner: null, celebration: 0 };
+  }
+
+  if (name === 'goal') {
+    // Play until someone scores, then freeze 1.1 s into the celebration.
+    let scored = 0;
+    const steps = Math.floor(MAX_SIM_SECONDS / STEP);
+    for (let i = 0; i < steps; i += 1) {
+      const events = world.step(STEP, null);
+      if (events & (EVENT_GOAL_HOME | EVENT_GOAL_AWAY)) {
+        scored = events;
+        break;
+      }
+    }
+    if (!scored) {
+      // Extremely unlikely with this AI; fall back to a mid-match frame.
+      return { screen: SCREEN_PLAY, best: { wins: 2, mostGoals: 3 }, banner: null, celebration: 0 };
+    }
+    simulate(world, 1.1);
+    const team = scored & EVENT_GOAL_HOME ? 'home' : 'away';
+    return {
+      screen: SCREEN_PLAY,
+      best: { wins: 2, mostGoals: 3 },
+      banner: { text: 'GOAL!', sub: team === 'home' ? 'AZURE scores!' : 'CRIMSON scores!', color: '#f2c94c', t: 0.6, max: 10 },
+      celebration: 1.1,
+    };
+  }
+
+  // end: play the whole match through to full time. The budget must cover
+  // celebrations and kickoffs after every goal, so loop until the whistle
+  // itself instead of guessing a fixed number of seconds.
+  const endSteps = Math.floor(300 / STEP);
+  for (let i = 0; i < endSteps; i += 1) {
+    const events = world.step(STEP, null);
+    if (events & EVENT_OVER) break;
+  }
+  return { screen: SCREEN_OVER, best: { wins: 2, mostGoals: 3 }, banner: null, celebration: 0 };
+}
