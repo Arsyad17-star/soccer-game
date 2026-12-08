@@ -71,9 +71,15 @@ export const AI = {
 
 export const TEAMS = {
   // Street clubs of the Rooftop League. Home attacks right, away attacks left.
-  home: { name: 'NEON AZURE', short: 'AZU', club: 'AZURE', kit: '#22b8f0', kitDark: '#0b5fa8', trim: '#ff2e88', stripe: '#ff2e88' },
-  away: { name: 'MONSTERS', short: 'MON', club: 'MONSTERS', kit: '#e0492f', kitDark: '#8f1d10', trim: '#f2c94c', stripe: '#f2c94c' },
+  // Format: 3v3 outfield plus a goalkeeper per side — 4v4 on the pitch.
+  home: { name: 'NEON AZURE', short: 'AZU', club: 'AZURE', kit: '#22b8f0', kitDark: '#0b5fa8', trim: '#ff2e88', stripe: '#ff2e88', keeperKit: '#f2c94c', keeperDark: '#8a6d00' },
+  away: { name: 'MONSTERS', short: 'MON', club: 'MONSTERS', kit: '#e0492f', kitDark: '#8f1d10', trim: '#f2c94c', stripe: '#f2c94c', keeperKit: '#4ade80', keeperDark: '#166534' },
 };
+
+/** Original stylised character looks: one skin tone and hair style per
+ *  squad number, so each player reads as a person at gameplay scale. */
+export const SKINS = ['#c98a5a', '#8a5a34', '#f0c8a0', '#5a3a22'];
+export const HAIRS = ['afro', 'short', 'headband', 'cap'];
 
 /** Difficulty presets, chosen on the title screen (1/2/3). */
 export const DIFFICULTY = {
@@ -82,9 +88,14 @@ export const DIFFICULTY = {
   pro: { label: 'PRO', keeperSpeed: 1.15, keeperDive: 1.15, aiShoot: 1.15, aiPress: 1.1, desc: 'Keepers dive fast, AI presses hard' },
 };
 
-/** Skill Chain: consecutive completed passes without losing the ball. */
+/** Skill Chain: consecutive completed passes without losing the ball.
+ *  V3: flowAt raised 3 -> 4, and a Flow Shot now also needs a hard-charged
+ *  shot (power >= 0.65, in world.js). V2 measured ~14 Flow Shots per AI
+ *  match at 3 — a reward that fires that often is not earned. At 4 the
+ *  chain is a real build-up; human play arms it less often still, AI sims
+ *  are re-measured after each tuning change. */
 export const COMBO = {
-  flowAt: 3, // a shot taken at combo >= 3 is a FLOW SHOT: faster, gold, harder to save
+  flowAt: 4, // a shot taken at combo >= 4 is a FLOW SHOT: faster, gold, harder to save
   flowSpeed: 1.15,
   flowKeeperDelay: 0.22, // extra keeper reaction delay against a Flow Shot
 };

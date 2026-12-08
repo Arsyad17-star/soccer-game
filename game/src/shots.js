@@ -27,7 +27,7 @@ function simulate(world, seconds, stopWhen) {
 
 export function stageShot(name, world) {
   world.reset();
-  if (name !== 'play' && name !== 'goal' && name !== 'end') {
+  if (name !== 'play' && name !== 'goal' && name !== 'end' && name !== 'flow') {
     // Title screen over a live pitch: the AI plays behind the menu.
     simulate(world, START_SECONDS);
     return { screen: SCREEN_TITLE, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
@@ -51,19 +51,34 @@ export function stageShot(name, world) {
     return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
   }
 
+  if (name === 'flow') {
+    // V3: freeze the exact frame a Flow Shot is flying — the signature
+    // mechanic, gold ball and trail, mid-flight toward goal. A shot that has
+    // just left the foot is loose, fast and flagged flowShot.
+    const steps = Math.floor(MAX_SIM_SECONDS / STEP);
+    for (let i = 0; i < steps; i += 1) {
+      world.step(STEP, null);
+      const b = world.state.ball;
+      if (b.flowShot && !b.owner && Math.hypot(b.vx, b.vy) > 500) break;
+    }
+    return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
+  }
+
   if (name === 'goal') {
-    // Play until someone scores, then freeze 1.1 s into the celebration.
+    // Play until the home team scores, then freeze 1.1 s into the
+    // celebration — the war room prefers an authentic player-team goal.
+    // An away goal does not stop the search; play continues after it.
     let scored = 0;
     const steps = Math.floor(MAX_SIM_SECONDS / STEP);
     for (let i = 0; i < steps; i += 1) {
       const events = world.step(STEP, null);
-      if (events & (EVENT_GOAL_HOME | EVENT_GOAL_AWAY)) {
+      if (events & EVENT_GOAL_HOME) {
         scored = events;
         break;
       }
     }
     if (!scored) {
-      // Extremely unlikely with this AI; fall back to a mid-match frame.
+      // No home goal in the budget; fall back to a mid-match frame.
       return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
     }
     simulate(world, 1.1);

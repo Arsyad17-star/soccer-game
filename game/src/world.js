@@ -84,8 +84,8 @@ export function createWorld(random) {
     kickoffTeam: HOME,
     countdown: KICKOFF_COUNTDOWN_SECONDS,
     stats: {
-      home: { shots: 0, passes: 0, saves: 0, possession: 0 },
-      away: { shots: 0, passes: 0, saves: 0, possession: 0 },
+      home: { shots: 0, passes: 0, saves: 0, possession: 0, flowShots: 0 },
+      away: { shots: 0, passes: 0, saves: 0, possession: 0, flowShots: 0 },
     },
     lastGoalTeam: null,
     goalScorer: null,
@@ -243,9 +243,11 @@ export function createWorld(random) {
     const dx = goalX - player.x;
     const dy = aimY - player.y;
     const dist = Math.hypot(dx, dy);
-    // FLOW SHOT: a shot taken on a Skill Chain of 3+ completed passes is
-    // faster and gold — the reward for shaping the move instead of forcing it.
-    const isFlow = state.combo >= COMBO.flowAt && state.comboSide === player.side;
+    // FLOW SHOT: a shot taken on a Skill Chain of 4+ completed passes AND
+    // charged hard (power >= 0.65) is faster and gold — the reward for
+    // shaping the move and committing to the shot, not a tap-in. V3: the
+    // power requirement stops the chain arming on every quick AI shot.
+    const isFlow = state.combo >= COMBO.flowAt && state.comboSide === player.side && power >= 0.65;
     let speed = BALL.shotSpeedMin + (BALL.shotSpeedMax - BALL.shotSpeedMin) * power;
     if (isFlow) speed *= COMBO.flowSpeed;
     looseBall((dx / dist) * speed, (dy / dist) * speed, BALL.shotRiseMax * power);
@@ -256,6 +258,7 @@ export function createWorld(random) {
       state.flowReady = false;
     }
     state.stats[player.side].shots += 1;
+    if (isFlow) state.stats[player.side].flowShots += 1;
     player.kickFlash = 0.22;
     player.shootTimer = 1.4;
     return true;
@@ -674,8 +677,8 @@ export function createWorld(random) {
       state.scoreAway = 0;
       state.clock = MATCH_SECONDS;
       state.stats = {
-        home: { shots: 0, passes: 0, saves: 0, possession: 0 },
-        away: { shots: 0, passes: 0, saves: 0, possession: 0 },
+        home: { shots: 0, passes: 0, saves: 0, possession: 0, flowShots: 0 },
+        away: { shots: 0, passes: 0, saves: 0, possession: 0, flowShots: 0 },
       };
       state.lastGoalTeam = null;
       state.crowdExcite = 0;

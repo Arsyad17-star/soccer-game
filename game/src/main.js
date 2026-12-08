@@ -118,7 +118,9 @@ function runShot(name) {
     combo: 0,
     flowReady: false,
     difficulty: DIFFICULTY.street,
-    flowShot: false,
+    // V3: the staged scene's real Flow Shot state, so a ?shot=flow frame
+    // actually shows the gold ball and trail (it used to be hardcoded false).
+    flowShot: world.state.ball.flowShot,
   };
   // The goal scene wants its confetti and shake in the frame, as in real play.
   // V2: three bursts across the pitch, matching the live goal celebration.
