@@ -59,16 +59,19 @@ export function createRenderer(canvas) {
       const bh = 34 + ((i * 53) % 52);
       const bx = i * 94 - 8;
       const by = PITCH.top - bh;
+      // V3 (red-team fix): the skyline was nearly invisible — dark buildings
+      // on a dark sky read as empty space, so the "rooftop" identity rested
+      // on text alone. Lighter façades and more, brighter windows.
       const g = c.createLinearGradient(0, by, 0, PITCH.top);
-      g.addColorStop(0, '#232a4d');
-      g.addColorStop(1, '#10142e');
+      g.addColorStop(0, '#3a4780');
+      g.addColorStop(1, '#1d2449');
       c.fillStyle = g;
       c.fillRect(bx, by, bw, bh);
       for (let wy = by + 8; wy < PITCH.top - 6; wy += 15) {
         for (let wx = bx + 7; wx < bx + bw - 7; wx += 15) {
-          if ((wx * 3 + wy * 5 + i) % 4 === 0) {
-            c.fillStyle = (wx + i) % 3 ? '#ffd166' : '#7dd3fc';
-            c.fillRect(wx, wy, 5, 6);
+          if ((wx * 3 + wy * 5 + i) % 3 === 0) {
+            c.fillStyle = (wx + i) % 3 ? '#ffe08a' : '#9fdcff';
+            c.fillRect(wx, wy, 6, 7);
           }
         }
       }
@@ -169,12 +172,8 @@ export function createRenderer(canvas) {
     c.beginPath();
     c.arc(W / 2, cy, 5, 0, Math.PI * 2);
     c.fill();
-    // Centre mark: faint KICKOFF! wordmark on the pitch.
-    c.fillStyle = 'rgba(255,255,255,0.10)';
-    c.font = `900 26px ${FONT}`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText('KICKOFF!', W / 2, cy + 118);
+    // No centre wordmark: the red team found the faint "KICKOFF!" ghost text
+    // reads like a leftover debug stamp in still screenshots.
     for (const side of [-1, 1]) {
       const x = side < 0 ? PITCH.left : PITCH.right;
       const dir = side < 0 ? 1 : -1;
@@ -226,7 +225,10 @@ export function createRenderer(canvas) {
   /** The crowd: head-and-shoulders silhouettes in the stands, swaying and
    *  jumping when excited (a goal). Two rows top, two rows bottom. */
   function drawCrowd(time, excite) {
-    const colors = ['#f2c94c', '#e0492f', '#2f7fe0', '#f8fafc', '#4ade80', '#f472b6', '#22d3ee'];
+    // V3 (red-team fix): the old candy-bright rainbow read as toy pawns and
+    // dominated the frame. Muted, dusk-toned colours keep the crowd present
+    // without shouting over the pitch.
+    const colors = ['#c9a227', '#c96a5a', '#5a8fc9', '#d8d8d8', '#6abf7a', '#c97ba8', '#5ab8c9'];
     const rows = [
       { y: 74, n: 36, flip: false },
       { y: 90, n: 36, flip: false },
@@ -884,11 +886,13 @@ export function createRenderer(canvas) {
         roundRect(ctx, barX, barY, Math.max(0, barW * ui.charge), 6, 3);
         ctx.fill();
         if (ui.flowReady) {
+          // 30 px above the bar: the old offset (12 px) collided with the
+          // "YOU" tag above the carrier's head in staged frames.
           ctx.font = `800 12px ${FONT}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillStyle = '#f2c94c';
-          ctx.fillText('FLOW SHOT!', controlled.x, barY - 12);
+          ctx.fillText('FLOW SHOT!', controlled.x, barY - 30);
         }
       }
       drawScoreboard(state, ui);

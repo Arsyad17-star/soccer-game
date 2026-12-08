@@ -4,7 +4,7 @@
 // gives the same frame. The goal scene stops mid-celebration, the end scene at
 // full time; `banner` tells main.js what to paint over the frame.
 
-import { STEP, TEAMS } from './config.js';
+import { COMBO, STEP, TEAMS } from './config.js';
 import { EVENT_GOAL_AWAY, EVENT_GOAL_HOME, EVENT_OVER } from './world.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
@@ -27,7 +27,7 @@ function simulate(world, seconds, stopWhen) {
 
 export function stageShot(name, world) {
   world.reset();
-  if (name !== 'play' && name !== 'goal' && name !== 'end' && name !== 'flow') {
+  if (name !== 'play' && name !== 'goal' && name !== 'end' && name !== 'flow' && name !== 'flowcharge') {
     // Title screen over a live pitch: the AI plays behind the menu.
     simulate(world, START_SECONDS);
     return { screen: SCREEN_TITLE, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
@@ -60,6 +60,41 @@ export function stageShot(name, world) {
       world.step(STEP, null);
       const b = world.state.ball;
       if (b.flowShot && !b.owner && Math.hypot(b.vx, b.vy) > 500) break;
+    }
+    return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
+  }
+
+  if (name === 'flowcharge') {
+    // V3 (red-team fix): freeze the frame a Flow Shot is being charged, so
+    // the screenshot communicates the signature mechanic: the chain pill
+    // "CHAIN x4 — FLOW SHOT READY", the segmented Flow meter, the "FLOW
+    // SHOT!" label and the shot-power bar over the carrier. A plain ?shot=flow
+    // frame shows only a small gold ball — the label renders only while a
+    // shot is held, and the staged UI used to hardcode it away.
+    // Simulate with the AI until the home team holds a 4-pass chain and the
+    // ball, then drive the carrier with a scripted human: one step with any
+    // human input makes control follow the ball owner, then shootPress and
+    // hold ~0.45 s of charge. If the carrier is tackled mid-charge, the
+    // charge dies and the search resumes — the frozen frame is always a real
+    // charged Flow Shot, never staged by hand.
+    const steps = Math.floor(MAX_SIM_SECONDS / STEP);
+    const hold = { move: { x: 0, y: 0 }, sprint: false, pass: false, tackle: false, shootPress: false, shootRelease: false };
+    let charged = false;
+    for (let i = 0; i < steps && !charged; i += 1) {
+      const s = world.state;
+      if (s.combo >= COMBO.flowAt && s.ball.owner && s.ball.owner.side === 'home' && s.phase === 'play') {
+        world.step(STEP, hold);
+        if (world.state.players[world.state.controlledIndex] === world.state.ball.owner) {
+          world.step(STEP, { ...hold, shootPress: true });
+          for (let j = 0; j < 27; j += 1) {
+            world.step(STEP, hold);
+            if (!world.state.shotCharging) break;
+          }
+          if (world.state.shotCharging && world.state.shotCharge > 0.3) charged = true;
+        }
+      } else {
+        world.step(STEP, null);
+      }
     }
     return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
   }

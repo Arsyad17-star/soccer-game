@@ -114,12 +114,15 @@ function runShot(name) {
     countdown: null,
     muted: false,
     reduceShake: false,
-    charge: 0,
-    combo: 0,
-    flowReady: false,
+    // V3 (red-team fix): the staged UI used to hardcode combo/flowReady/
+    // charge to 0, so no staged screenshot could ever show the chain pill,
+    // the Flow meter or the "FLOW SHOT!" charge label. Pass the world's real
+    // state, as live play does — the frozen frame shows what the match
+    // actually held at that moment.
+    charge: world.state.shotCharging ? world.state.shotCharge / 0.55 : 0,
+    combo: world.state.combo,
+    flowReady: world.state.flowReady,
     difficulty: DIFFICULTY.street,
-    // V3: the staged scene's real Flow Shot state, so a ?shot=flow frame
-    // actually shows the gold ball and trail (it used to be hardcoded false).
     flowShot: world.state.ball.flowShot,
   };
   // The goal scene wants its confetti and shake in the frame, as in real play.
