@@ -1,1 +1,1 @@
-[{"name":"1-title.jpg","query":"?shot=title&seed=7"},{"name":"2-flow-shot.jpg","query":"?shot=flow&seed=11"},{"name":"3-goal.jpg","query":"?shot=goal&seed=42"},{"name":"4-end.jpg","query":"?shot=end&seed=21"}]
+[{"name":"1-cover.jpg","query":"?shot=hero&seed=29"},{"name":"2-flow-shot.jpg","query":"?shot=flowcharge&seed=11"},{"name":"3-goal.jpg","query":"?shot=goal&seed=21"},{"name":"4-title.jpg","query":"?shot=title&seed=7"}]

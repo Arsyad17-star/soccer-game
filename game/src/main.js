@@ -22,6 +22,7 @@ import {
   EVENT_TACKLE,
 } from './world.js';
 import {
+  ACTION_CAM,
   ACTION_CONFIRM,
   ACTION_DIFF_PRO,
   ACTION_DIFF_ROOKIE,
@@ -46,7 +47,8 @@ const params = new URLSearchParams(window.location.search);
 const shot = params.get('shot');
 const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
 const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
-// V5 — flat top-down camera (V4 iso removed). No input remap needed.
+// V5.3 — hybrid camera (1.0x overview, 1.2x attacking, 1.7x Flow/goal).
+// No input remap needed: the world is still flat top-down.
 
 const canvas = document.getElementById('game');
 const status = document.getElementById('status');
@@ -56,6 +58,8 @@ const renderer = createRenderer(canvas);
 // Exposed for camera/rendering alignment tests.
 window.__worldToScreen = (x, y) => renderer.project(x, y);
 window.__cam = renderer.cam;
+window.__camState = () => renderer.camState();
+window.__camZoom = () => renderer.camState().zoom;
 // Exposed for input-remap and interaction tests (read-only from tests).
 window.__world = world;
 const audio = createAudio();
@@ -115,6 +119,11 @@ function fitCanvas() {
 function runShot(name) {
   fitCanvas();
   const scene = stageShot(name, world);
+  // V5.3: pin the hybrid camera zoom for the staged frame (null = live
+  // hybrid behaviour). Without this, a staged frame's first draw would
+  // snap the zoom to whatever the frozen state computes — which is the
+  // same value, but explicit is deterministic.
+  renderer.setZoomOverride(scene.zoom ?? null);
   const ui = {
     banner: scene.banner,
     countdown: null,
@@ -269,6 +278,12 @@ function runGame() {
     if (actions & ACTION_SHAKE) {
       reduceShake = !reduceShake;
       announce(reduceShake ? 'Reduced shake on.' : 'Reduced shake off.');
+    }
+    // V5.3: V toggles the locked 1.0x full-pitch overview camera. Reduced
+    // motion already locks the zoom at 1.0x, so the toggle is a no-op there.
+    if (actions & ACTION_CAM) {
+      const locked = renderer.toggleCamLock();
+      announce(locked ? 'Camera: Full pitch.' : 'Camera: Hybrid.');
     }
     // Difficulty is chosen on the title screen (1/2/3) and applies to the
     // next match; it never changes mid-match.

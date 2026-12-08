@@ -52,15 +52,18 @@ const CAMS = {
   },
 };
 
-// V5 — broadcast follow-camera (RCA P0). The old camera showed the whole
-// 1280x720 pitch at 1:1, so characters rendered at 60 px (15 px at thumbnail
-// scale) and the frame was mostly empty green. The camera now follows the
-// ball at CAM_ZOOM, so characters render at ~100 px and the ball at ~44 px,
-// and the frame is filled with the action. The simulation is untouched:
-// world coordinates are identical; only the world-to-screen mapping changes.
-// HUD, menus and overlays stay in screen space. Staged screenshots snap the
-// camera to the ball (deterministic); live play smooths toward it.
-const CAM_ZOOM = 1.7;
+// V5.3 — hybrid camera. V5.2 held a fixed 1.7x follow-cam: characters read
+// well, but the tactical overview and stadium identity were lost (both
+// reviewers: V5 not demonstrably better than V3). The camera now varies:
+// 1.0x full-pitch overview in normal play, a subtle 1.2x in the attacking
+// third, and a cinematic 1.7x for Flow Shots and goal celebrations, easing
+// back to 1.0x after. The simulation is untouched: world coordinates are
+// identical; only the world-to-screen mapping changes. HUD, menus and
+// overlays stay in screen space. Staged screenshots snap the camera to the
+// ball (deterministic); live play smooths toward it. Reduced motion (R)
+// locks the camera at 1.0x; V toggles a locked 1.0x overview.
+const CAM_MAX_ZOOM = 1.7;
+const CAM_ATTACK_ZOOM = 1.2;
 const CAM_FOCUS = { x: 640, y: 360 };
 
 export function createRenderer(canvas, camMode = 'flat') {
@@ -70,12 +73,19 @@ export function createRenderer(canvas, camMode = 'flat') {
   const ctx = canvas.getContext('2d');
   const W = PITCH.width;
   const H = PITCH.height;
-  // Camera state (world-space focus point, smoothed in live play).
+  // Camera state (world-space focus point, smoothed in live play) plus the
+  // hybrid zoom: `zoom` is the current zoom, `zoomTarget` where it is
+  // heading. A staged frame may pin the zoom (zoomOverride) so a
+  // screenshot is deterministic.
   let focus = { x: CAM_FOCUS.x, y: CAM_FOCUS.y };
+  let zoom = 1.0;
+  let zoomTarget = 1.0;
+  let zoomOverride = null;
+  let camLocked = false; // V key: lock the full-pitch 1.0x overview.
   let lastCamTime = null;
   function clampFocus(f) {
-    const hw = W / 2 / CAM_ZOOM;
-    const hh = H / 2 / CAM_ZOOM;
+    const hw = W / 2 / zoom;
+    const hh = H / 2 / zoom;
     return {
       x: Math.max(hw, Math.min(W - hw, f.x)),
       y: Math.max(hh, Math.min(H - hh, f.y)),
@@ -83,7 +93,21 @@ export function createRenderer(canvas, camMode = 'flat') {
   }
   // World -> screen under the current camera (HUD elements use this).
   function toScreen(x, y) {
-    return { x: W / 2 + (x - focus.x) * CAM_ZOOM, y: H / 2 + (y - focus.y) * CAM_ZOOM };
+    return { x: W / 2 + (x - focus.x) * zoom, y: H / 2 + (y - focus.y) * zoom };
+  }
+  // Zoom target for the current game situation (1.0 normal, 1.2 attacking
+  // third, 1.7 Flow Shot / celebration). Reduced motion and the full-time
+  // and title screens always stay at 1.0x.
+  function computeZoomTarget(state, screen, ui) {
+    if (camLocked) return 1.0;
+    if (zoomOverride !== null) return zoomOverride;
+    if (ui && ui.reduceShake) return 1.0;
+    if (screen === SCREEN_OVER || screen === SCREEN_TITLE) return 1.0;
+    if (state.phase === 'celebrate') return CAM_MAX_ZOOM;
+    if (state.ball.flowShot) return CAM_MAX_ZOOM;
+    if (ui && ui.flowReady && ui.charge > 0) return CAM_MAX_ZOOM;
+    if (state.phase === 'play' && (state.ball.x > 940 || state.ball.x < 340)) return CAM_ATTACK_ZOOM;
+    return 1.0;
   }
   const cy = (PITCH.top + PITCH.bottom) / 2;
 
@@ -121,6 +145,21 @@ export function createRenderer(canvas, camMode = 'flat') {
     sky.addColorStop(1, '#0d1126');
     c.fillStyle = sky;
     c.fillRect(0, 0, W, PITCH.top);
+    // V5.3: a far skyline layer — taller, darker silhouettes behind the
+    // main façades, some with antenna beacons — so the city has depth
+    // instead of one flat strip.
+    for (let i = 0; i < 8; i += 1) {
+      const bw = 70 + ((i * 53) % 60);
+      const bh = 58 + ((i * 71) % 62);
+      const bx = i * 168 - 20;
+      c.fillStyle = 'rgba(16,20,48,0.85)';
+      c.fillRect(bx, PITCH.top - bh, bw, bh);
+      if (i % 3 === 0) {
+        c.fillStyle = 'rgba(255,224,138,0.5)';
+        c.fillRect(bx + bw / 2 - 1, PITCH.top - bh - 14, 2, 14);
+        c.beginPath(); c.arc(bx + bw / 2, PITCH.top - bh - 16, 2.5, 0, Math.PI * 2); c.fill();
+      }
+    }
     // Buildings: varied heights, lit windows, neon rooftop signs.
     const neonColors = ['#22d3ee', '#ff2e88', '#f2c94c'];
     for (let i = 0; i < 14; i += 1) {
@@ -303,6 +342,15 @@ export function createRenderer(canvas, camMode = 'flat') {
     c.save();
     tracePoly(c, [[PITCH.left, PITCH.top], [PITCH.right, PITCH.top], [PITCH.right, PITCH.bottom], [PITCH.left, PITCH.bottom]]);
     c.clip();
+    // V5.3: warm floodlight pools at each goalmouth — the pitch reads as
+    // lit by the corner towers, not uniformly flat.
+    for (const px of [PITCH.left + 130, PITCH.right - 130]) {
+      const pool = c.createRadialGradient(px, cy, 10, px, cy, 280);
+      pool.addColorStop(0, 'rgba(255,244,200,0.07)');
+      pool.addColorStop(1, 'rgba(255,244,200,0)');
+      c.fillStyle = pool;
+      c.fillRect(px - 280, cy - 280, 560, 560);
+    }
     c.fillStyle = glow;
     c.fillRect(pitchLeftX, pitchTopY, pitchRightX - pitchLeftX, pitchBottomY - pitchTopY);
     c.fillStyle = vig;
@@ -378,22 +426,24 @@ export function createRenderer(canvas, camMode = 'flat') {
     }
   }
 
-  // V5 perf: the static background is pre-rendered ONCE at camera-zoom
-  // resolution (W*CAM_ZOOM x H*CAM_ZOOM) and blitted 1:1 in screen space.
-  // Drawing the 1280x720 cache under the 1.7x camera transform forced the
-  // software rasterizer to scale it every frame — measured ~30% slower
-  // than V3 in the headless A/B (attract ~20 vs ~30 FPS under identical
-  // load). A 1:1 blit of the pre-scaled cache costs the same as V3's 1:1
-  // draw. The cache is painted with the same function, just under a
-  // CAM_ZOOM scale on its own context, so pixels match the old path.
+  // V5 perf: the static background is pre-rendered ONCE at max-zoom
+  // resolution (W*CAM_MAX_ZOOM x H*CAM_MAX_ZOOM) and blitted in screen
+  // space. Drawing the 1280x720 cache under the 1.7x camera transform
+  // forced the software rasterizer to scale it every frame — measured ~30%
+  // slower than V3 in the headless A/B (attract ~20 vs ~30 FPS under
+  // identical load). A blit of the pre-scaled cache costs the same as V3's
+  // 1:1 draw. The cache is painted with the same function, just under a
+  // CAM_MAX_ZOOM scale on its own context, so pixels match the old path.
+  // V5.3: at lower zooms the source rect widens (up to the whole cache at
+  // 1.0x) instead of rescaling per frame.
   let bgZoomCanvas = null;
   function ensureBgZoom() {
     if (bgZoomCanvas) return;
     bgZoomCanvas = document.createElement('canvas');
-    bgZoomCanvas.width = Math.ceil(W * CAM_ZOOM);
-    bgZoomCanvas.height = Math.ceil(H * CAM_ZOOM);
+    bgZoomCanvas.width = Math.ceil(W * CAM_MAX_ZOOM);
+    bgZoomCanvas.height = Math.ceil(H * CAM_MAX_ZOOM);
     const zc = bgZoomCanvas.getContext('2d');
-    zc.scale(CAM_ZOOM, CAM_ZOOM);
+    zc.scale(CAM_MAX_ZOOM, CAM_MAX_ZOOM);
     paintStaticBackground(zc);
   }
 
@@ -447,6 +497,15 @@ export function createRenderer(canvas, camMode = 'flat') {
         if ((seed * 13) % 17 === 0) {
           ctx.fillStyle = 'rgba(180,220,255,0.85)';
           ctx.fillRect(x - 2, y + 4, 4, 6);
+        }
+        // V5.3: a few supporters wave tiny club flags — the crowd reads as
+        // people at a match, not a wallpaper pattern.
+        if ((seed * 7) % 13 === 0) {
+          ctx.strokeStyle = 'rgba(220,228,240,0.8)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(x + 8, y + 8); ctx.lineTo(x + 8, y - 6); ctx.stroke();
+          ctx.fillStyle = rowIndex % 2 === 0 ? '#22b8f0' : '#e0492f';
+          ctx.beginPath(); ctx.moveTo(x + 8, y - 6); ctx.lineTo(x + 17, y - 3); ctx.lineTo(x + 8, y); ctx.closePath(); ctx.fill();
         }
       }
     }
@@ -520,7 +579,10 @@ export function createRenderer(canvas, camMode = 'flat') {
     const kicking = player.kickFlash > 0;
     const diving = isKeeper && player.saveFlash > 0;
     const lunging = player.tackleTimer > 0.5;
-    const lean = kicking ? dir * 0.18 : lunging ? dir * 0.32 : 0;
+    // V5.3: a runner leans into the run (more at sprint), so the silhouette
+    // reads as moving — not just legs swinging under a vertical torso.
+    const lean = kicking ? dir * 0.18 : lunging ? dir * 0.32
+      : speedFactor > 0.05 ? dir * (0.08 + 0.14 * speedFactor) : 0;
     const feetY = player.y + 12 - jump;
     const hipY = player.y - 2 - bob - jump;
     const shoulderY = player.y - 24 - bob - jump;
@@ -542,10 +604,23 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.ellipse(player.x, player.y + 14, 26 * pulse, 10 * pulse, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
+    // V5.3: while a Flow Shot is being charged, a gold ring swells under
+    // the carrier with the charge — anticipation the player can read at a
+    // glance, not just a static aura.
+    if (controlled && ui && ui.flowReady && ui.charge > 0) {
+      const ringR = 26 + ui.charge * 36;
+      ctx.strokeStyle = `rgba(242,201,76,${(0.45 + 0.4 * ui.charge).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(player.x, player.y + 14, ringR, ringR * 0.38, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     ctx.save();
     ctx.translate(player.x, feetY);
-    if (diving) ctx.rotate(dir * 1.15);
+    // V5.3: a diving keeper goes near-horizontal, arms out — a save pose,
+    // not a slight tilt.
+    if (diving) ctx.rotate(dir * 1.35);
     else if (lean) ctx.rotate(lean);
     ctx.translate(-player.x, -feetY);
 
@@ -554,7 +629,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.strokeStyle = '#101828';
     ctx.lineWidth = 6;
     ctx.lineCap = 'round';
-    const legA = kicking ? 12 : diving ? 2 : swing;
+    const legA = kicking ? 15 : diving ? 2 : swing;
     const legB = kicking ? -4 : diving ? -2 : -swing;
     ctx.beginPath(); ctx.moveTo(player.x - 3, hipY); ctx.lineTo(player.x - 3 + legA, feetY); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(player.x + 3, hipY); ctx.lineTo(player.x + 3 + legB, feetY); ctx.stroke();
@@ -891,7 +966,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.font = `600 14px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('WASD / Arrows move   ·   SHIFT sprint   ·   X pass   ·   hold SPACE to shoot   ·   C tackle   ·   P pause', W / 2, H - 22);
+    ctx.fillText('WASD / Arrows move   ·   SHIFT sprint   ·   X pass   ·   hold SPACE to shoot   ·   C tackle   ·   P pause   ·   V camera', W / 2, H - 22);
   }
 
   function drawBanner(banner, time) {
@@ -1037,7 +1112,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     }
     ctx.fillStyle = PALETTE.muted;
     ctx.font = `600 15px ${FONT}`;
-    ctx.fillText('M mute  ·  R reduce screen shake', W / 2, 612);
+    ctx.fillText('M mute  ·  R reduce screen shake  ·  V camera (hybrid / full pitch)', W / 2, 612);
   }
 
   function drawPaused() {
@@ -1153,9 +1228,15 @@ export function createRenderer(canvas, camMode = 'flat') {
     project: (x, y) => toScreen(x, y),
     // Snap the camera to a world point (staged screenshots, match start).
     snapCamera(x, y) { focus = clampFocus({ x, y }); lastCamTime = null; },
+    // Pin the zoom for a staged screenshot (null = live hybrid behaviour).
+    setZoomOverride(z) { zoomOverride = z; },
+    setCamLock(locked) { camLocked = !!locked; },
+    toggleCamLock() { camLocked = !camLocked; return camLocked; },
+    // Camera state for tests and the HUD (zoom, target, focus, lock).
+    camState() { return { zoom, zoomTarget, focus: { x: focus.x, y: focus.y }, locked: camLocked, override: zoomOverride }; },
     // Apply the camera transform to an outside context (particles/pops,
     // which live in world coordinates but are drawn by main.js).
-    beginWorld(c) { c.save(); c.translate(W / 2, H / 2); c.scale(CAM_ZOOM, CAM_ZOOM); c.translate(-focus.x, -focus.y); },
+    beginWorld(c) { c.save(); c.translate(W / 2, H / 2); c.scale(zoom, zoom); c.translate(-focus.x, -focus.y); },
     endWorld(c) { c.restore(); },
     cam: camMode,
     draw(state, screen, best, ui, shake) {
@@ -1174,27 +1255,38 @@ export function createRenderer(canvas, camMode = 'flat') {
       const target = screen === SCREEN_OVER
         ? { x: W / 2, y: H / 2 }
         : { x: state.ball.x, y: state.ball.y };
+      zoomTarget = computeZoomTarget(state, screen, ui);
       if (lastCamTime === null) {
         focus = clampFocus(target);
+        zoom = zoomTarget;
       } else {
         const dt = Math.min(0.1, Math.max(0, time - lastCamTime));
         const k = 1 - Math.exp(-dt * 4);
         focus = clampFocus({ x: focus.x + (target.x - focus.x) * k, y: focus.y + (target.y - focus.y) * k });
+        // Zoom eases slower than the focus so a cinematic push-in never
+        // whips. The return is deliberately gentler still (1.5/s vs 2.2/s
+        // in): a slow settle back to the full-pitch view reads as the
+        // camera pulling back, not snapping out.
+        const zRate = zoomTarget < zoom ? 1.5 : 2.2;
+        const kz = 1 - Math.exp(-dt * zRate);
+        zoom += (zoomTarget - zoom) * kz;
+        focus = clampFocus(focus);
       }
       lastCamTime = time;
-      // Static background, 1:1 blit from the zoom-resolution cache
-      // (screen space here — the shake translate/rotate above still
-      // applies, the camera scale below does not).
+      // Static background, blitted from the max-zoom cache (screen space
+      // here — the shake translate/rotate above still applies, the camera
+      // scale below does not). At lower zooms the source rect widens to
+      // cover the wider view instead of rescaling the cache per frame.
       ensureBgZoom();
-      ctx.drawImage(
-        bgZoomCanvas,
-        focus.x * CAM_ZOOM - W / 2 - 4, focus.y * CAM_ZOOM - H / 2 - 4, W + 8, H + 8,
-        -4, -4, W + 8, H + 8,
-      );
+      const srcW = Math.min(bgZoomCanvas.width, (W + 8) * CAM_MAX_ZOOM / zoom);
+      const srcH = Math.min(bgZoomCanvas.height, (H + 8) * CAM_MAX_ZOOM / zoom);
+      const srcX = Math.max(0, Math.min(bgZoomCanvas.width - srcW, focus.x * CAM_MAX_ZOOM - srcW / 2));
+      const srcY = Math.max(0, Math.min(bgZoomCanvas.height - srcH, focus.y * CAM_MAX_ZOOM - srcH / 2));
+      ctx.drawImage(bgZoomCanvas, srcX, srcY, srcW, srcH, -4, -4, W + 8, H + 8);
       // World-space drawing under the camera; HUD stays in screen space.
       ctx.save();
       ctx.translate(W / 2, H / 2);
-      ctx.scale(CAM_ZOOM, CAM_ZOOM);
+      ctx.scale(zoom, zoom);
       ctx.translate(-focus.x, -focus.y);
       drawPitch(time);
       drawCrowd(time, state.crowdExcite);
@@ -1224,12 +1316,16 @@ export function createRenderer(canvas, camMode = 'flat') {
         const onScreen = tp.x > M && tp.x < W - M && tp.y > M + 60 && tp.y < H - M;
         ctx.fillStyle = 'rgba(34,211,238,0.95)';
         if (onScreen) {
-          // Clear above the head: the head top sits ~63 px above the feet
-          // at this zoom, so the chevron tip starts at -88.
+          // Clear above the head: the head top sits ~(40 + 28*zoom) px
+          // above the feet, so the chevron tip scales with the zoom
+          // (88 px at 1.7x, 68 px at 1.0x) instead of floating far above
+          // the player at full-pitch zoom.
+          const tipY = tp.y - (40 + 28 * zoom);
+          const baseY = tp.y - (58 + 28 * zoom);
           ctx.beginPath();
-          ctx.moveTo(tp.x, tp.y - 88);
-          ctx.lineTo(tp.x - 11, tp.y - 106);
-          ctx.lineTo(tp.x + 11, tp.y - 106);
+          ctx.moveTo(tp.x, tipY);
+          ctx.lineTo(tp.x - 11, baseY);
+          ctx.lineTo(tp.x + 11, baseY);
           ctx.closePath();
           ctx.fill();
         } else {

@@ -13,6 +13,7 @@ export const ACTION_SHAKE = 128;
 export const ACTION_DIFF_ROOKIE = 256;
 export const ACTION_DIFF_STREET = 512;
 export const ACTION_DIFF_PRO = 1024;
+export const ACTION_CAM = 2048; // V5.3: V toggles the locked 1.0x overview camera.
 
 /** How long, in seconds, a pressed action stays buffered. */
 const BUFFER_SECONDS = 0.18;
@@ -28,6 +29,7 @@ const KEY_ACTIONS = {
   KeyL: ACTION_TACKLE,
   KeyM: ACTION_MUTE,
   KeyR: ACTION_SHAKE,
+  KeyV: ACTION_CAM,
   Digit1: ACTION_DIFF_ROOKIE,
   Digit2: ACTION_DIFF_STREET,
   Digit3: ACTION_DIFF_PRO,

@@ -27,10 +27,28 @@ function simulate(world, seconds, stopWhen) {
 
 export function stageShot(name, world) {
   world.reset();
-  if (name !== 'play' && name !== 'goal' && name !== 'end' && name !== 'flow' && name !== 'flowcharge') {
+  // V5.3: each scene also pins the hybrid camera zoom (null = live hybrid
+  // behaviour). The hero pins 1.0x full-pitch; Flow/goal pin the 1.7x
+  // cinematic; the title and end screens sit at 1.0x.
+  if (name !== 'play' && name !== 'goal' && name !== 'end' && name !== 'flow' && name !== 'flowcharge' && name !== 'hero') {
     // Title screen over a live pitch: the AI plays behind the menu.
     simulate(world, START_SECONDS);
-    return { screen: SCREEN_TITLE, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
+    return { screen: SCREEN_TITLE, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0, zoom: 1.0 };
+  }
+
+  if (name === 'hero') {
+    // V5.3: the hero frame is an attacking frame like 'play', but pinned
+    // at 1.0x so both goals, the stadium and the full pitch are in frame —
+    // the tactical overview V5.2 sacrificed.
+    let elapsed = 0;
+    const steps = Math.floor(PLAY_SECONDS / STEP);
+    for (let i = 0; i < steps; i += 1) {
+      world.step(STEP, null);
+      elapsed += STEP;
+      const s = world.state;
+      if (elapsed > 8 && s.phase === 'play' && s.ball.owner && s.ball.owner.role !== 'keeper' && (s.ball.x > 940 || s.ball.x < 340) && (s.combo >= 2 || elapsed > 30)) break;
+    }
+    return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0, zoom: 1.0 };
   }
 
   if (name === 'play') {
@@ -48,7 +66,7 @@ export function stageShot(name, world) {
       const s = world.state;
       if (elapsed > 8 && s.phase === 'play' && s.ball.owner && s.ball.owner.role !== 'keeper' && (s.ball.x > 940 || s.ball.x < 340) && (s.combo >= 2 || elapsed > 30)) break;
     }
-    return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
+    return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0, zoom: null };
   }
 
   if (name === 'flow') {
@@ -72,7 +90,7 @@ export function stageShot(name, world) {
         break;
       }
     }
-    return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
+    return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0, zoom: 1.7 };
   }
 
   if (name === 'flowcharge') {
@@ -125,7 +143,7 @@ export function stageShot(name, world) {
         world.step(STEP, null);
       }
     }
-    return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
+    return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0, zoom: 1.7 };
   }
 
   if (name === 'goal') {
@@ -143,7 +161,7 @@ export function stageShot(name, world) {
     }
     if (!scored) {
       // No home goal in the budget; fall back to a mid-match frame.
-      return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
+      return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0, zoom: null };
     }
     simulate(world, 1.1);
     const team = scored & EVENT_GOAL_HOME ? 'home' : 'away';
@@ -152,6 +170,7 @@ export function stageShot(name, world) {
       best: { wins: 0, mostGoals: 0 },
       banner: { text: 'GOAL!', sub: team === 'home' ? `${TEAMS.home.name} scores!` : `${TEAMS.away.name} scores!`, color: '#f2c94c', t: 0.6, max: 10 },
       celebration: 1.1,
+      zoom: 1.7,
     };
   }
 
@@ -163,5 +182,5 @@ export function stageShot(name, world) {
     const events = world.step(STEP, null);
     if (events & EVENT_OVER) break;
   }
-  return { screen: SCREEN_OVER, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
+  return { screen: SCREEN_OVER, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0, zoom: 1.0 };
 }
