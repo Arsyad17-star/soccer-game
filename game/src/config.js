@@ -70,16 +70,37 @@ export const AI = {
 };
 
 export const TEAMS = {
-  home: { name: 'AZURE', short: 'AZU', kit: '#2f7fe0', kitDark: '#17509e', trim: '#bfe0ff' },
-  away: { name: 'CRIMSON', short: 'CRI', kit: '#e0492f', kitDark: '#9e2413', trim: '#ffd2c7' },
+  // Street clubs of the Rooftop League. Home attacks right, away attacks left.
+  home: { name: 'NEON AZURE', short: 'AZU', club: 'AZURE', kit: '#22b8f0', kitDark: '#0b5fa8', trim: '#ff2e88', stripe: '#ff2e88' },
+  away: { name: 'MONSTERS', short: 'MON', club: 'MONSTERS', kit: '#e0492f', kitDark: '#8f1d10', trim: '#f2c94c', stripe: '#f2c94c' },
+};
+
+/** Difficulty presets, chosen on the title screen (1/2/3). */
+export const DIFFICULTY = {
+  rookie: { label: 'ROOKIE', keeperSpeed: 0.85, keeperDive: 0.85, aiShoot: 0.7, aiPress: 0.9, desc: 'Relaxed — learn the moves' },
+  street: { label: 'STREET', keeperSpeed: 1, keeperDive: 1, aiShoot: 1, aiPress: 1, desc: 'The real rooftop game' },
+  pro: { label: 'PRO', keeperSpeed: 1.15, keeperDive: 1.15, aiShoot: 1.15, aiPress: 1.1, desc: 'Keepers dive fast, AI presses hard' },
+};
+
+/** Skill Chain: consecutive completed passes without losing the ball. */
+export const COMBO = {
+  flowAt: 3, // a shot taken at combo >= 3 is a FLOW SHOT: faster, gold, harder to save
+  flowSpeed: 1.15,
+  flowKeeperDelay: 0.22, // extra keeper reaction delay against a Flow Shot
 };
 
 export const PALETTE = {
-  backdrop: '#0c1420',
-  stand: '#131c2b',
-  grassA: '#2f9e4f',
-  grassB: '#2a8f47',
-  line: 'rgba(255,255,255,0.92)',
+  backdrop: '#070a18',
+  stand: '#0d1126',
+  skyline: '#141a38',
+  skylineLit: '#f2c94c',
+  neon: '#22d3ee',
+  neonPink: '#ff2e88',
+  grassA: '#1d7a44',
+  grassB: '#196e3c',
+  grassNight: '#14532d',
+  line: 'rgba(255,255,255,0.95)',
+  lineGlow: 'rgba(34,211,238,0.85)',
   lineSoft: 'rgba(255,255,255,0.55)',
   net: 'rgba(255,255,255,0.75)',
   post: '#ffffff',
@@ -87,8 +108,8 @@ export const PALETTE = {
   ballPatch: '#1f2937',
   text: '#f4f7fb',
   muted: '#9fb0c3',
-  panel: 'rgba(10,18,30,0.82)',
-  panelEdge: 'rgba(255,255,255,0.14)',
+  panel: 'rgba(8,12,28,0.88)',
+  panelEdge: 'rgba(34,211,238,0.35)',
   gold: '#f2c94c',
   green: '#4ade80',
 };

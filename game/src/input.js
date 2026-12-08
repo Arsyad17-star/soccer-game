@@ -10,6 +10,9 @@ export const ACTION_SHOOT_RELEASE = 16;
 export const ACTION_TACKLE = 32;
 export const ACTION_MUTE = 64;
 export const ACTION_SHAKE = 128;
+export const ACTION_DIFF_ROOKIE = 256;
+export const ACTION_DIFF_STREET = 512;
+export const ACTION_DIFF_PRO = 1024;
 
 /** How long, in seconds, a pressed action stays buffered. */
 const BUFFER_SECONDS = 0.18;
@@ -25,6 +28,9 @@ const KEY_ACTIONS = {
   KeyL: ACTION_TACKLE,
   KeyM: ACTION_MUTE,
   KeyR: ACTION_SHAKE,
+  Digit1: ACTION_DIFF_ROOKIE,
+  Digit2: ACTION_DIFF_STREET,
+  Digit3: ACTION_DIFF_PRO,
 };
 
 export function createInput(canvas) {

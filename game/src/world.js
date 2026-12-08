@@ -2,7 +2,7 @@
 // clock, stamina, goals and the AI all live here, stepped at a fixed 1/60 s.
 // The renderer only paints what this file computes.
 
-import { AI, BALL, GOAL_CELEBRATION_SECONDS, KICKOFF_COUNTDOWN_SECONDS, MATCH_SECONDS, PITCH, PLAYER, STEP, TEAMS } from './config.js';
+import { AI, BALL, COMBO, DIFFICULTY, GOAL_CELEBRATION_SECONDS, KICKOFF_COUNTDOWN_SECONDS, MATCH_SECONDS, PITCH, PLAYER, STEP, TEAMS } from './config.js';
 
 export const EVENT_NONE = 0;
 export const EVENT_KICK = 1;
@@ -39,7 +39,7 @@ function formation(side) {
   ];
 }
 
-function makePlayer(side, index, anchor) {
+function makePlayer(side, index, anchor, random) {
   return {
     side,
     index,
@@ -63,7 +63,7 @@ function makePlayer(side, index, anchor) {
     holdTimer: 0,
     // Reaction delay before the keeper dives at a new shot.
     reactTimer: 0,
-    thinkTimer: Math.random() * AI.thinkInterval,
+    thinkTimer: random.next() * AI.thinkInterval,
     targetX: anchor.x,
     targetY: anchor.y,
     kickFlash: 0,
@@ -79,7 +79,7 @@ export function createWorld(random) {
     scoreHome: 0,
     scoreAway: 0,
     players: [],
-    ball: { x: 640, y: 360, z: 0, vx: 0, vy: 0, vz: 0, owner: null, lastTouch: null, trail: [] },
+    ball: { x: 640, y: 360, z: 0, vx: 0, vy: 0, vz: 0, owner: null, lastTouch: null, trail: [], flowShot: false },
     controlledIndex: 3, // the home forward starts on the ball
     kickoffTeam: HOME,
     countdown: KICKOFF_COUNTDOWN_SECONDS,
@@ -92,14 +92,23 @@ export function createWorld(random) {
     crowdExcite: 0,
     shotCharge: 0,
     shotCharging: false,
+    // Skill Chain: consecutive completed passes by the possessing team.
+    combo: 0,
+    comboSide: null,
+    flowReady: false,
+    difficulty: 'street',
   };
+
+  function diff() {
+    return DIFFICULTY[state.difficulty] || DIFFICULTY.street;
+  }
 
   function resetPositions(kickoffTeam) {
     state.players = [];
     for (const side of [HOME, AWAY]) {
       const anchors = formation(side);
       for (let i = 0; i < anchors.length; i += 1) {
-        state.players.push(makePlayer(side, i, anchors[i]));
+        state.players.push(makePlayer(side, i, anchors[i], random));
       }
     }
     state.ball.x = 640;
@@ -140,6 +149,7 @@ export function createWorld(random) {
     state.ball.vy = 0;
     state.ball.vz = 0;
     state.ball.z = 0;
+    state.ball.flowShot = false;
     player.protectTimer = 0.6;
     player.holdTimer = 0;
     player.thinkTimer = 0; // decide at once with the ball
@@ -150,6 +160,39 @@ export function createWorld(random) {
     state.ball.vx = vx;
     state.ball.vy = vy;
     state.ball.vz = vz;
+    state.ball.flowShot = false;
+  }
+
+  /** A pass was completed: the passing team kept the ball. Any team-mate
+   *  trapping the pass counts — in a real move the ball rarely reaches the
+   *  exact intended foot first, and counting only that made the chain
+   *  unreachable (measured: 6 of 1116 passes in 10 AI matches).
+   *  A progressive-only rule was tried and measured: it made the chain
+   *  unreachable again (max combo 1 in 30 matches), because support runners
+   *  usually sit behind the carrier. The chain is a reward loop for keeping
+   *  the ball, like a Gamebreaker meter — it arms often in AI sims
+   *  (measured ~14 flow shots per AI-vs-AI match) and less often in human
+   *  play, where passes are fewer and less accurate. */
+  function notePassComplete(receiver) {
+    if (state.ball.passTarget !== null) {
+      if (state.comboSide === receiver.side) state.combo += 1;
+      else {
+        state.combo = 1;
+        state.comboSide = receiver.side;
+      }
+      if (state.combo >= COMBO.flowAt) state.flowReady = true;
+      state.ball.passTarget = null;
+    }
+  }
+
+  /** Possession changed hands: the chain breaks. */
+  function noteTurnover(newSide) {
+    if (state.comboSide !== null && state.comboSide !== newSide) {
+      state.combo = 0;
+      state.comboSide = null;
+      state.flowReady = false;
+    }
+    state.ball.passTarget = null;
   }
 
   /** Best team-mate to pass to from `from`, in the direction the player faces. */
@@ -200,8 +243,18 @@ export function createWorld(random) {
     const dx = goalX - player.x;
     const dy = aimY - player.y;
     const dist = Math.hypot(dx, dy);
-    const speed = BALL.shotSpeedMin + (BALL.shotSpeedMax - BALL.shotSpeedMin) * power;
+    // FLOW SHOT: a shot taken on a Skill Chain of 3+ completed passes is
+    // faster and gold — the reward for shaping the move instead of forcing it.
+    const isFlow = state.combo >= COMBO.flowAt && state.comboSide === player.side;
+    let speed = BALL.shotSpeedMin + (BALL.shotSpeedMax - BALL.shotSpeedMin) * power;
+    if (isFlow) speed *= COMBO.flowSpeed;
     looseBall((dx / dist) * speed, (dy / dist) * speed, BALL.shotRiseMax * power);
+    state.ball.flowShot = isFlow;
+    if (isFlow) {
+      state.combo = 0;
+      state.comboSide = null;
+      state.flowReady = false;
+    }
     state.stats[player.side].shots += 1;
     player.kickFlash = 0.22;
     player.shootTimer = 1.4;
@@ -284,15 +337,17 @@ export function createWorld(random) {
       Math.abs(ball.x - goalX) < 340;
     if (shotIncoming && keeper.reactTimer <= 0 && keeper._lastShot !== ball.lastTouch) {
       keeper._lastShot = ball.lastTouch;
-      keeper.reactTimer = 0.12; // a human beat before the dive: corners can beat him
+      // A human beat before the dive: corners can beat him. A Flow Shot
+      // buys extra time against the keeper.
+      keeper.reactTimer = 0.12 + (ball.flowShot ? COMBO.flowKeeperDelay : 0);
     }
     const attacking = ball.owner ? ball.owner.side !== keeper.side : ball.vx * (keeper.side === HOME ? -1 : 1) > 120;
     let ty = cy + clamp((ball.y - cy) * 0.45, -PITCH.goalHalf + 10, PITCH.goalHalf - 10);
-    let speed = AI.keeperSpeed;
+    let speed = AI.keeperSpeed * diff().keeperSpeed;
     if (attacking && ball.owner === null && Math.abs(ball.x - goalX) < 320 && keeper.reactTimer <= 0) {
       // A shot is coming: dive to the ball's line.
       ty = clamp(ball.y, cy - PITCH.goalHalf + 6, cy + PITCH.goalHalf - 6);
-      speed = AI.keeperDiveSpeed;
+      speed = AI.keeperDiveSpeed * diff().keeperDive;
     }
     const dx = goalX - keeper.x;
     const dy = ty - keeper.y;
@@ -336,7 +391,7 @@ export function createWorld(random) {
       const nearestFoe = nearestOpponent(player);
       const foeDist = nearestFoe ? distance(player.x, player.y, nearestFoe.x, nearestFoe.y) : Infinity;
       const pressed = foeDist < 70;
-      if (distToGoal < AI.shootRange && player.shootTimer <= 0 && random.next() < AI.shootChance * 0.6) {
+      if (distToGoal < AI.shootRange && player.shootTimer <= 0 && random.next() < AI.shootChance * 0.6 * diff().aiShoot) {
         shootBall(player, 0.55 + random.next() * 0.45);
         return;
       }
@@ -389,7 +444,7 @@ export function createWorld(random) {
       player.targetX = tx;
       player.targetY = ty;
       // Pressing is faster than dribbling: the press wins the ball back.
-      movePlayer(player, tx, ty, dt, distance(player.x, player.y, ball.x, ball.y) > 60, 1.06);
+      movePlayer(player, tx, ty, dt, distance(player.x, player.y, ball.x, ball.y) > 60, 1.06 * diff().aiPress);
     } else if (second && second.p === player) {
       // Second presser: cut the passing lane, halfway between ball and goal.
       const gx = player.side === HOME ? PITCH.left : PITCH.right;
@@ -431,6 +486,7 @@ export function createWorld(random) {
     defender.stealTimer = PLAYER.stealCooldown;
     const angle = Math.atan2(defender.y - owner.y, defender.x - owner.x) + Math.PI;
     looseBall(Math.cos(angle) * 160, Math.sin(angle) * 160, 0);
+    noteTurnover(defender.side);
     return EVENT_TACKLE;
   }
 
@@ -540,12 +596,19 @@ export function createWorld(random) {
         }
       }
       if (best) {
-        if (best.role === 'keeper' && best.side !== (state.ball.lastTouch ? state.ball.lastTouch.side : null)) {
+        const prevSide = state.ball.lastTouch ? state.ball.lastTouch.side : null;
+        if (best.role === 'keeper' && best.side !== prevSide) {
           // A keeper smothers a shot: save.
           state.stats[best.side].saves += 1;
           best.saveFlash = 0.4;
+          noteTurnover(best.side);
           giveBall(best);
           return events | EVENT_SAVE;
+        }
+        if (state.ball.passTarget !== null && prevSide !== null && best.side === prevSide) {
+          notePassComplete(best);
+        } else if (prevSide !== null && prevSide !== best.side) {
+          noteTurnover(best.side);
         }
         giveBall(best);
       }
@@ -563,6 +626,9 @@ export function createWorld(random) {
     else state.scoreAway += 1;
     state.lastGoalTeam = scoringTeam;
     state.goalScorer = state.ball.lastTouch;
+    state.combo = 0;
+    state.comboSide = null;
+    state.flowReady = false;
     state.phase = 'celebrate';
     state.phaseTime = 0;
     state.crowdExcite = 1;
@@ -599,6 +665,10 @@ export function createWorld(random) {
 
   return {
     state,
+    setDifficulty(key) {
+      if (DIFFICULTY[key]) state.difficulty = key;
+      return state.difficulty;
+    },
     reset() {
       state.scoreHome = 0;
       state.scoreAway = 0;
@@ -611,6 +681,9 @@ export function createWorld(random) {
       state.crowdExcite = 0;
       state.shotCharge = 0;
       state.shotCharging = false;
+      state.combo = 0;
+      state.comboSide = null;
+      state.flowReady = false;
       resetPositions(HOME);
       state.phase = 'kickoff';
       state.phaseTime = 0;

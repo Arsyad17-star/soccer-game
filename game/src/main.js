@@ -23,6 +23,9 @@ import {
 } from './world.js';
 import {
   ACTION_CONFIRM,
+  ACTION_DIFF_PRO,
+  ACTION_DIFF_ROOKIE,
+  ACTION_DIFF_STREET,
   ACTION_MUTE,
   ACTION_PASS,
   ACTION_PAUSE,
@@ -30,6 +33,7 @@ import {
   ACTION_TACKLE,
   createInput,
 } from './input.js';
+import { DIFFICULTY, TEAMS } from './config.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { createAudio } from './audio.js';
 import { createFeel } from './feel.js';
@@ -75,11 +79,17 @@ function saveBest(value) {
   }
 }
 
-/** Fit the 1280x720 logical pitch into the window, letterboxed, staying crisp. */
+/** Fit the 1280x720 logical pitch into the window, letterboxed, staying crisp.
+ *  V2: only touch the canvas when the size actually changed — the old code
+ *  reset canvas.width every animation frame, which resets the whole drawing
+ *  state and wastes a layout every frame. */
+let lastFit = { cw: 0, ch: 0, dpr: 0 };
 function fitCanvas() {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const cw = window.innerWidth;
   const ch = window.innerHeight;
+  if (cw === lastFit.cw && ch === lastFit.ch && dpr === lastFit.dpr) return;
+  lastFit = { cw, ch, dpr };
   canvas.width = Math.round(cw * dpr);
   canvas.height = Math.round(ch * dpr);
   canvas.style.width = `${cw}px`;
@@ -105,17 +115,19 @@ function runShot(name) {
     muted: false,
     reduceShake: false,
     charge: 0,
+    combo: 0,
+    flowReady: false,
+    difficulty: DIFFICULTY.street,
+    flowShot: false,
   };
   // The goal scene wants its confetti and shake in the frame, as in real play.
+  // V2: three bursts across the pitch, matching the live goal celebration.
   if (scene.celebration > 0) {
     const goalX = world.state.lastGoalTeam === 'home' ? 1210 : 70;
-    feel.burst(goalX, 360, 90, {
-      colors: ['#f2c94c', '#ffffff', '#4ade80', '#f472b6', '#7cc0ff'],
-      speed: 420,
-      up: 260,
-      life: 1.4,
-    });
-    feel.burst(640, 360, 40, { colors: ['#f2c94c', '#ffffff'], speed: 300, up: 200, life: 1.1 });
+    const colors = ['#f2c94c', '#ffffff', '#4ade80', '#ff2e88', '#22d3ee'];
+    feel.burst(goalX, 360, 120, { colors, speed: 520, up: 320, life: 1.8 });
+    feel.burst(640, 200, 70, { colors, speed: 380, up: 240, life: 1.5 });
+    feel.burst(640, 520, 70, { colors, speed: 380, up: 240, life: 1.5 });
     feel.addTrauma(0.55);
   }
   let painted = 0;
@@ -140,6 +152,9 @@ function runGame() {
   let last = performance.now();
   let banner = null;
   let prevShootHeld = false;
+  // True while the Space key that started the match is still held down:
+  // shooting stays disarmed until the player releases it once.
+  let ignoreShootUntilRelease = false;
 
   function announce(message) {
     status.textContent = message;
@@ -154,8 +169,15 @@ function runGame() {
     audio.click();
     world.reset();
     banner = null;
+    // V2: Space is both "confirm" and "charged shot". The Space press that
+    // starts the match must not also begin a charged shot at kickoff, and
+    // any pass/tackle pressed on a menu must not survive into the match.
+    pendingIntent.pass = false;
+    pendingIntent.tackle = false;
+    ignoreShootUntilRelease = input.shootHeld();
+    prevShootHeld = input.shootHeld();
     screen = SCREEN_PLAY;
-    announce('Playing. 90 seconds. Azure attacks right.');
+    announce('Playing. 90 seconds. Neon Azure attacks right.');
   }
 
   function endGame() {
@@ -168,30 +190,29 @@ function runGame() {
     announce(`Full time. Azure ${world.state.scoreHome}, Crimson ${world.state.scoreAway}.`);
   }
 
+  function goalBurst(x) {
+    // V2: a goal fills the frame — three bursts across the pitch, not one
+    // small cluster at the goalmouth.
+    const colors = ['#f2c94c', '#ffffff', '#4ade80', '#ff2e88', '#22d3ee'];
+    feel.burst(x, 360, 120, { colors, speed: 520, up: 320, life: 1.8 });
+    feel.burst(640, 200, 70, { colors, speed: 380, up: 240, life: 1.5 });
+    feel.burst(640, 520, 70, { colors, speed: 380, up: 240, life: 1.5 });
+  }
+
   function handleWorldEvents(events) {
     if (events & EVENT_GOAL_HOME) {
-      showBanner('GOAL!', 'AZURE scores!', '#f2c94c', 2.2);
+      showBanner('GOAL!', `${TEAMS.home.name} scores!`, '#f2c94c', 2.2);
       feel.hitStop(0.12, 0.05);
       feel.addTrauma(0.85);
-      feel.burst(1210, 360, 90, {
-        colors: ['#f2c94c', '#ffffff', '#4ade80', '#f472b6', '#7cc0ff'],
-        speed: 420,
-        up: 260,
-        life: 1.4,
-      });
+      goalBurst(1210);
       feel.pop(640, 240, '+1', '#f2c94c', 44);
       audio.cheer();
     }
     if (events & EVENT_GOAL_AWAY) {
-      showBanner('GOAL!', 'CRIMSON scores!', '#f87171', 2.2);
+      showBanner('GOAL!', `${TEAMS.away.name} scores!`, '#f87171', 2.2);
       feel.hitStop(0.12, 0.05);
       feel.addTrauma(0.85);
-      feel.burst(70, 360, 90, {
-        colors: ['#f2c94c', '#ffffff', '#4ade80', '#f472b6', '#7cc0ff'],
-        speed: 420,
-        up: 260,
-        life: 1.4,
-      });
+      goalBurst(70);
       audio.cheer();
     }
     if (events & EVENT_SAVE) {
@@ -224,12 +245,30 @@ function runGame() {
       reduceShake = !reduceShake;
       announce(reduceShake ? 'Reduced shake on.' : 'Reduced shake off.');
     }
+    // Difficulty is chosen on the title screen (1/2/3) and applies to the
+    // next match; it never changes mid-match.
+    if (screen === SCREEN_TITLE) {
+      if (actions & ACTION_DIFF_ROOKIE) {
+        world.setDifficulty('rookie');
+        announce('Difficulty: Rookie.');
+      } else if (actions & ACTION_DIFF_STREET) {
+        world.setDifficulty('street');
+        announce('Difficulty: Street.');
+      } else if (actions & ACTION_DIFF_PRO) {
+        world.setDifficulty('pro');
+        announce('Difficulty: Pro.');
+      }
+    }
     if (actions & ACTION_PASS) pendingIntent.pass = true;
     if (actions & ACTION_TACKLE) pendingIntent.tackle = true;
     if (actions & ACTION_CONFIRM || mouse.clicked) {
       audio.unlock();
       if (screen === SCREEN_TITLE || screen === SCREEN_OVER) startGame();
       else if (screen === SCREEN_PAUSED) {
+        // V2: a buffered pass/tackle from before the pause must not fire
+        // the moment play resumes.
+        pendingIntent.pass = false;
+        pendingIntent.tackle = false;
         screen = SCREEN_PLAY;
         announce('Playing.');
       }
@@ -237,9 +276,13 @@ function runGame() {
     if (actions & ACTION_PAUSE) {
       if (screen === SCREEN_PLAY) {
         screen = SCREEN_PAUSED;
+        pendingIntent.pass = false;
+        pendingIntent.tackle = false;
         announce('Paused.');
       } else if (screen === SCREEN_PAUSED) {
         screen = SCREEN_PLAY;
+        pendingIntent.pass = false;
+        pendingIntent.tackle = false;
         announce('Playing.');
       }
     }
@@ -252,7 +295,12 @@ function runGame() {
       return;
     }
     if (screen !== SCREEN_PLAY) return;
-    const shootHeld = input.shootHeld();
+    let shootHeld = input.shootHeld();
+    // The Space key that started the match is disarmed until released once.
+    if (ignoreShootUntilRelease) {
+      if (!shootHeld) ignoreShootUntilRelease = false;
+      else shootHeld = false;
+    }
     const human = {
       move: input.direction(),
       sprint: input.sprintHeld(),
@@ -296,6 +344,10 @@ function runGame() {
       muted: audio.muted,
       reduceShake,
       charge: world.state.shotCharging ? world.state.shotCharge / 0.55 : 0,
+      combo: world.state.combo,
+      flowReady: world.state.flowReady,
+      difficulty: DIFFICULTY[world.state.difficulty] || DIFFICULTY.street,
+      flowShot: world.state.ball.flowShot,
     };
     fitCanvas();
     renderer.draw(world.state, screen, best, ui, shake);

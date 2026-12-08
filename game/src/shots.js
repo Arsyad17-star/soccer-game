@@ -4,9 +4,12 @@
 // gives the same frame. The goal scene stops mid-celebration, the end scene at
 // full time; `banner` tells main.js what to paint over the frame.
 
-import { STEP } from './config.js';
+import { STEP, TEAMS } from './config.js';
 import { EVENT_GOAL_AWAY, EVENT_GOAL_HOME, EVENT_OVER } from './world.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+
+// V2: staged scenes show no invented best record. A fresh browser has no
+// wins yet, and the screenshots must not claim one — hence { wins: 0 } below.
 
 const START_SECONDS = 1.5; // still kickoff formation: a clean title backdrop
 const PLAY_SECONDS = 45;
@@ -27,22 +30,25 @@ export function stageShot(name, world) {
   if (name !== 'play' && name !== 'goal' && name !== 'end') {
     // Title screen over a live pitch: the AI plays behind the menu.
     simulate(world, START_SECONDS);
-    return { screen: SCREEN_TITLE, best: { wins: 2, mostGoals: 3 }, banner: null, celebration: 0 };
+    return { screen: SCREEN_TITLE, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
   }
 
   if (name === 'play') {
     // Stop on an attacking frame: the ball in the final third with a player on
     // it, so the cover shows a match that is clearly being played, not a
-    // midfield stroll. Falls back to a plain mid-match frame if none appears.
+    // midfield stroll. Prefer a frame where a Skill Chain is live (combo >= 2)
+    // so the cover also shows the game's signature mechanic; after 30 s take
+    // the first attacking frame either way. Falls back to a plain mid-match
+    // frame if none appears within PLAY_SECONDS.
     let elapsed = 0;
     const steps = Math.floor(PLAY_SECONDS / STEP);
     for (let i = 0; i < steps; i += 1) {
       world.step(STEP, null);
       elapsed += STEP;
       const s = world.state;
-      if (elapsed > 8 && s.phase === 'play' && s.ball.owner && s.ball.owner.role !== 'keeper' && (s.ball.x > 940 || s.ball.x < 340)) break;
+      if (elapsed > 8 && s.phase === 'play' && s.ball.owner && s.ball.owner.role !== 'keeper' && (s.ball.x > 940 || s.ball.x < 340) && (s.combo >= 2 || elapsed > 30)) break;
     }
-    return { screen: SCREEN_PLAY, best: { wins: 2, mostGoals: 3 }, banner: null, celebration: 0 };
+    return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
   }
 
   if (name === 'goal') {
@@ -58,14 +64,14 @@ export function stageShot(name, world) {
     }
     if (!scored) {
       // Extremely unlikely with this AI; fall back to a mid-match frame.
-      return { screen: SCREEN_PLAY, best: { wins: 2, mostGoals: 3 }, banner: null, celebration: 0 };
+      return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
     }
     simulate(world, 1.1);
     const team = scored & EVENT_GOAL_HOME ? 'home' : 'away';
     return {
       screen: SCREEN_PLAY,
-      best: { wins: 2, mostGoals: 3 },
-      banner: { text: 'GOAL!', sub: team === 'home' ? 'AZURE scores!' : 'CRIMSON scores!', color: '#f2c94c', t: 0.6, max: 10 },
+      best: { wins: 0, mostGoals: 0 },
+      banner: { text: 'GOAL!', sub: team === 'home' ? `${TEAMS.home.name} scores!` : `${TEAMS.away.name} scores!`, color: '#f2c94c', t: 0.6, max: 10 },
       celebration: 1.1,
     };
   }
@@ -78,5 +84,5 @@ export function stageShot(name, world) {
     const events = world.step(STEP, null);
     if (events & EVENT_OVER) break;
   }
-  return { screen: SCREEN_OVER, best: { wins: 2, mostGoals: 3 }, banner: null, celebration: 0 };
+  return { screen: SCREEN_OVER, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0 };
 }

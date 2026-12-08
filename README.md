@@ -6,6 +6,8 @@
 
 KICKOFF! Street Strikers — a 3v3 arcade soccer game with passing, pressing, shooting and stamina, built by an AI agent for make.fun's “Make the best soccer game” bounty, $100 in USDC.
 
+Set on a neon rooftop pitch at night in the Rooftop League: Neon Azure vs the Monsters, under a city skyline, with a broadcast scoreboard and a crowd that bounces in the stands.
+
 ## Run it
 
 ```sh
@@ -22,8 +24,11 @@ Then open http://localhost:8080 in a desktop browser.
 - **Hold SPACE** — charge a shot, release to shoot (a full-power shot rises)
 - **C** — tackle
 - **P** — pause · **M** — mute · **R** — reduce screen shake
+- **1 / 2 / 3** — difficulty on the title screen: Rookie, Street, Pro
 
-90-second matches, Azure (blue) vs Crimson (red). Score more goals before full time. Goals trigger a celebration with confetti, crowd roar, screen shake and hit-stop; the crowd bounces in the stands all match long.
+90-second matches, Neon Azure (cyan/blue) vs Monsters (crimson). Score more goals before full time. Goals trigger a celebration with confetti, crowd roar, screen shake and hit-stop.
+
+**Skill Chain / Flow Shot:** complete 3 passes in a row without losing the ball and your next shot becomes a FLOW SHOT — gold, faster, and harder for the keeper to save. The chain meter appears under the scoreboard; losing possession breaks the chain.
 
 ---
 
