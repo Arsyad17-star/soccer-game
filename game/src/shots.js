@@ -67,11 +67,11 @@ export function stageShot(name, world) {
   if (name === 'flowcharge') {
     // V3 (red-team fix): freeze the frame a Flow Shot is being charged, so
     // the screenshot communicates the signature mechanic: the chain pill
-    // "CHAIN x4 — FLOW SHOT READY", the segmented Flow meter, the "FLOW
+    // "CHAIN x5 — FLOW SHOT READY", the segmented Flow meter, the "FLOW
     // SHOT!" label and the shot-power bar over the carrier. A plain ?shot=flow
     // frame shows only a small gold ball — the label renders only while a
     // shot is held, and the staged UI used to hardcode it away.
-    // Simulate with the AI until the home team holds a 4-pass chain and the
+    // Simulate with the AI until the home team holds a 5-pass chain and the
     // ball, then drive the carrier with a scripted human: one step with any
     // human input makes control follow the ball owner, then shootPress and
     // hold ~0.45 s of charge. If the carrier is tackled mid-charge, the

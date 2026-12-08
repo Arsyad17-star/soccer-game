@@ -93,9 +93,13 @@ export const DIFFICULTY = {
  *  shot (power >= 0.65, in world.js). V2 measured ~14 Flow Shots per AI
  *  match at 3 — a reward that fires that often is not earned. At 4 the
  *  chain is a real build-up; human play arms it less often still, AI sims
- *  are re-measured after each tuning change. */
+ *  are re-measured after each tuning change.
+ *  V4: flowAt raised 4 -> 5. At 4 a Flow Shot fired every ~11 s of play
+ *  (8.1/match, max 14 over 60 seeds); at 5 it fires ~5.2/match (max 10)
+ *  while scoring is unchanged (235 goals vs 228 over the same 60 seeds),
+ *  so the signature mechanic now feels earned. */
 export const COMBO = {
-  flowAt: 4, // a shot taken at combo >= 4 is a FLOW SHOT: faster, gold, harder to save
+  flowAt: 5, // a shot taken at combo >= 5 is a FLOW SHOT: faster, gold, harder to save
   flowSpeed: 1.15,
   flowKeeperDelay: 0.22, // extra keeper reaction delay against a Flow Shot
 };

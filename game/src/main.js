@@ -46,12 +46,20 @@ const params = new URLSearchParams(window.location.search);
 const shot = params.get('shot');
 const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
 const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
+// V4 camera: isometric 2.5D (the prototype-gate winner; flat and oblique
+// were evaluated and removed). ?cam= is accepted but ignored.
+const cam = 'iso';
 
 const canvas = document.getElementById('game');
 const status = document.getElementById('status');
 const random = createRandom(seed);
 const world = createWorld(random);
-const renderer = createRenderer(canvas);
+const renderer = createRenderer(canvas, cam);
+// Exposed for camera/rendering alignment tests.
+window.__worldToScreen = (x, y) => renderer.project(x, y);
+window.__cam = renderer.cam;
+// Exposed for input-remap and interaction tests (read-only from tests).
+window.__world = world;
 const audio = createAudio();
 const feel = createFeel(random);
 
@@ -225,7 +233,17 @@ function runGame() {
       feel.addTrauma(0.3);
       audio.groan();
     }
-    if (events & EVENT_KICK) audio.kick(0.5 + world.state.shotCharge * 0.8);
+    if (events & EVENT_KICK) {
+      audio.kick(0.5 + world.state.shotCharge * 0.8);
+      // V4 (B4): a Flow Shot taken by the human gets unmistakable feedback —
+      // a gold pop at the ball, extra shake and a hit-stop beat — so the
+      // signature mechanic reads as an event, not a slightly faster shot.
+      if (world.state.ball.flowShot) {
+        feel.pop(world.state.ball.x, world.state.ball.y - 46, 'FLOW SHOT!', '#f2c94c', 34);
+        feel.addTrauma(0.4);
+        feel.hitStop(0.09, 0.04);
+      }
+    }
     if (events & EVENT_PASS) audio.pass();
     if (events & EVENT_TACKLE) {
       feel.addTrauma(0.18);
@@ -297,6 +315,14 @@ function runGame() {
     if (screen === SCREEN_TITLE) {
       // Attract mode: the AI plays both teams behind the menu.
       world.step(dt, null);
+      // V4: loop the attract. A long attract can run the 90-second clock
+      // to full time (phase 'over' would freeze the demo), and a goal
+      // scored by the attract AI would leave a non-0-0 score on the title
+      // scoreboard — so reset once the next kickoff starts with a score.
+      if (world.state.phase === 'over'
+        || (world.state.phase === 'kickoff' && world.state.scoreHome + world.state.scoreAway > 0)) {
+        world.reset();
+      }
       return;
     }
     if (screen !== SCREEN_PLAY) return;
@@ -317,6 +343,16 @@ function runGame() {
     prevShootHeld = shootHeld;
     pendingIntent.pass = false;
     pendingIntent.tackle = false;
+    // V4 (iso camera): the human's move vector is in SCREEN space
+    // (WASD/arrows). In iso, screen-right is world (+x,-y) and screen-up is
+    // world (-x,-y): rotate the vector by -45 degrees so pressing Up moves
+    // the player up the screen, not up-left in world space. The rotation is
+    // exact (unit in, unit out); flat/oblique need no remap. The world
+    // simulation itself stays in world coordinates throughout.
+    if (cam === 'iso' && (human.move.x !== 0 || human.move.y !== 0)) {
+      const k = Math.SQRT1_2;
+      human.move = { x: (human.move.x + human.move.y) * k, y: (-human.move.x + human.move.y) * k };
+    }
     const events = world.step(dt, human);
     handleWorldEvents(events);
     if (banner) {
@@ -371,6 +407,12 @@ function runGame() {
 
   window.addEventListener('resize', fitCanvas);
   fitCanvas();
+  // V4: populate the world once at startup so attract mode actually plays
+  // behind the title menu. Before this fix, createWorld() left players=[]
+  // until startGame(), so the title screen showed an empty pitch with only
+  // the ball on the centre spot (verified by screenshot). startGame()
+  // resets again, so a real match always starts 0-0.
+  world.reset();
   announce('KICKOFF! Street Strikers. Press Space or click to start.');
   requestAnimationFrame(frame);
 }
