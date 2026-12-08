@@ -598,15 +598,8 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.globalAlpha = 1;
   }
 
-  // V5.3 Ball Polish: the goal is a structure, not a line — thicker posts
-  // with a dark edge and gold cap, a net box with real depth (darker outer
-  // half, a bright back edge), and, on a goal, an authentic net deformation:
-  // the scoring side's mesh bulges outward where the ball hit it, decaying
-  // over ~2.2 s of the celebration. The ball is dead in the net for the
-  // whole celebration (world.js finishGoal), so its position is the impact
-  // point and state.phaseTime is 0 at the goal. A brief impact flash and a
-  // restrained shockwave fire at the goalmouth for the first 0.7 s — both
-  // skipped under reduced motion. All of it is visual only: no physics.
+  // V5.3 Ball Polish: goal as structure — thick posts, net depth, net bulge on
+  // the scoring side (decays ~2.2 s; ball dead in net, phaseTime 0 at goal).
   function drawGoals(state, time, ui) {
     const celebrating = state && state.phase === 'celebrate';
     const scoredSide = !celebrating ? 0 : state.lastGoalTeam === 'home' ? 1 : state.lastGoalTeam === 'away' ? -1 : 0;
@@ -637,9 +630,6 @@ export function createRenderer(canvas, camMode = 'flat') {
       const ballY = isScored ? state.ball.y : 0;
       ctx.strokeStyle = PALETTE.net;
       ctx.lineWidth = 1;
-      // Vertical mesh lines (fixed x, spanning the mouth): on the scored
-      // side each line kinks outward at the ball's height, most at the
-      // back of the net, least at the posts.
       for (let gx = netX0; gx <= netX1; gx += 8) {
         const a = proj(gx, cy - PITCH.goalHalf);
         const b = proj(gx, cy + PITCH.goalHalf);
@@ -654,9 +644,6 @@ export function createRenderer(canvas, camMode = 'flat') {
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
       }
-      // Horizontal mesh lines (fixed y, spanning the depth): on the scored
-      // side each line kinks outward at the ball's depth, most near the
-      // ball's height.
       for (let gy = cy - PITCH.goalHalf; gy <= cy + PITCH.goalHalf; gy += 8) {
         const a = proj(netX0, gy);
         const b = proj(netX1, gy);
@@ -671,7 +658,6 @@ export function createRenderer(canvas, camMode = 'flat') {
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
       }
-      // Back edge of the net, drawn brighter so the box reads as a volume.
       const backX = side < 0 ? netX0 : netX1;
       const b0 = proj(backX, cy - PITCH.goalHalf);
       const b1 = proj(backX, cy + PITCH.goalHalf);
@@ -681,8 +667,6 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.moveTo(b0.x, b0.y);
       ctx.lineTo(b1.x, b1.y);
       ctx.stroke();
-      // Posts: thick white bars with a dark edge and a gold cap on each
-      // end — the goal reads as a structure, not a line.
       for (const py of [cy - PITCH.goalHalf, cy + PITCH.goalHalf]) {
         const p = proj(x, py);
         ctx.fillStyle = '#f8fafc';
@@ -694,8 +678,6 @@ export function createRenderer(canvas, camMode = 'flat') {
         ctx.fillRect(p.x - 4, p.y - 30, 8, 6);
       }
     }
-    // Goal impact: a brief gold-white flash and a restrained shockwave at
-    // the goalmouth, triggered by the actual goal event (celebration clock).
     if (celebrating && scoredSide !== 0 && state.phaseTime < 0.7 && !(ui && ui.reduceShake)) {
       const t = state.phaseTime / 0.7;
       const goalX = scoredSide < 0 ? PITCH.left : PITCH.right;
@@ -1020,13 +1002,11 @@ export function createRenderer(canvas, camMode = 'flat') {
   // as an event, not a speck. Physics collision radius (BALL.radius = 10)
   // is untouched in config.js.
   const BALL_VISUAL_RADIUS = 15;
-  // V5.3 Ball Polish: the panel pattern rotates with the actual distance
-  // the ball has travelled, so a rolling ball reads as rolling. A teleport
-  // (kickoff, reset, giveBall) must not spin it — hence the 200 px guard.
+  // V5.3 Ball Polish: panels rotate with distance travelled (teleports excluded).
   let ballRoll = 0;
   let ballLastX = null;
   let ballLastY = null;
-  /** Regular-polygon path centred on (cx, cy), first vertex at angle rot. */
+  /** Regular-polygon path. */
   function polyPath(c, cx, cy, r, n, rot) {
     c.beginPath();
     for (let i = 0; i < n; i += 1) {
@@ -1038,15 +1018,8 @@ export function createRenderer(canvas, camMode = 'flat') {
     }
     c.closePath();
   }
-  // V5.3 Ball Polish — the panel renderer behind drawBall (prototype gate:
-  // design A classic premium for the normal ball, design C gold treatment
-  // for the Flow Shot ball; design B rejected — black-dominant at gameplay
-  // scale). A truncated-icosahedron suggestion in 2D: central pentagon,
-  // five surrounding hexagons, five rim patches, seams radiating from the
-  // pentagon vertices, spherical shading and a specular highlight, all
-  // clipped to the ball disc and rotated by `rot` (the roll angle).
-  // Flow Shot: metallic gold panels, dark contrast patches, energy flowing
-  // along the seams (animated dash offset), gold seam glow.
+  // V5.3 Ball Polish — panel renderer (gate: A classic normal, C gold Flow).
+  // Pentagon + hexagons + rim patches + seams + shading, clipped, rotated.
   function drawBallPanels(br, rot, flowShot, time) {
     const base = ctx.createRadialGradient(-br * 0.35, -br * 0.4, br * 0.1, 0, 0, br * 1.05);
     if (flowShot) {
@@ -1154,11 +1127,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.beginPath();
     ctx.arc(bx, drawY - heightPx, 34, 0, Math.PI * 2);
     ctx.fill();
-    // V5.3 Ball Polish: anticipation pulse while a Flow Shot is charging —
-    // a gold ring that tightens and brightens with the charge, so the
-    // normal -> energised transition reads before the ball ever leaves the
-    // foot. flowCharge is the live charge (0..1) and only non-zero while
-    // the Flow meter is armed.
+    // V5.3 Ball Polish: charge pulse — gold ring tightening with live charge.
     if (flowCharge > 0 && ball.owner != null) {
       const pulseR = br + 5 + flowCharge * 9 + Math.sin(time * 12) * 2.5;
       ctx.strokeStyle = `rgba(242,201,76,${(0.35 + 0.45 * flowCharge).toFixed(2)})`;
@@ -1167,13 +1136,7 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.arc(bx, drawY - heightPx, pulseR, 0, Math.PI * 2);
       ctx.stroke();
     }
-    // Motion trail when the ball travels fast — a velocity-dependent ribbon
-    // through the actual trail points (never a fabricated trajectory):
-    // a wide fading outer ribbon plus a bright core, so normal, charged
-    // and Flow Shots are distinguishable at a glance — white for normal,
-    // gold for Flow. Secondary sparks flicker off the ribbon; their
-    // positions are a deterministic function of the trail index and time,
-    // so the frame stays reproducible.
+    // Trail: velocity ribbon through actual trail points (white normal, gold Flow).
     const speed = Math.hypot(ball.vx, ball.vy);
     if (speed > 260 && ball.trail.length > 2) {
       ctx.lineCap = 'round';
@@ -1234,10 +1197,7 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.beginPath();
       ctx.arc(bx, drawY - heightPx, ringR, 0, Math.PI * 2);
       ctx.stroke();
-      // V5.3 Ball Polish: two restrained electrical arcs flicker off the
-      // ball — short zigzag polylines whose angles are a deterministic
-      // function of time, so the frame stays reproducible. Gold, never a
-      // fireball: the ball keeps its panel geometry underneath.
+      // V5.3 Ball Polish: two restrained gold arcs (time-deterministic zigzags).
       for (let s = 0; s < 2; s += 1) {
         const a0 = time * 3 + s * Math.PI + (s === 0 ? -0.5 : 0.8);
         const a1 = a0 + (Math.sin(time * 13 + s * 7) * 0.5);
@@ -1256,7 +1216,6 @@ export function createRenderer(canvas, camMode = 'flat') {
         ctx.lineTo(cx2, cy2);
         ctx.stroke();
       }
-      // Rotating energy rings (design C): two gold arcs orbiting the ball.
       ctx.strokeStyle = 'rgba(242,201,76,0.5)';
       ctx.lineWidth = Math.max(1.2, br * 0.06);
       ctx.beginPath();
@@ -1266,10 +1225,7 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.arc(bx, drawY - heightPx, br * 1.35, time * 2 + Math.PI, time * 2 + Math.PI * 2.1);
       ctx.stroke();
     }
-    // The ball body: the procedural panel renderer (design A / Flow gold),
-    // rotated by the roll angle. At high speed the ball stretches along its
-    // velocity — motion blur as a shape, not a smear — capped so the panels
-    // stay readable. A falling ball keeps its squash.
+    // Ball body: panel renderer, rotated by roll; stretch along velocity at speed.
     const squash = ball.z > 0 && ball.vz < 0 ? 0.85 : 1;
     const stretch = speed > 380 ? Math.min(0.3, (speed - 380) / 3000) : 0;
     const velAng = speed > 380 ? Math.atan2(ball.vy, ball.vx) : 0;
@@ -1705,13 +1661,7 @@ export function createRenderer(canvas, camMode = 'flat') {
         ? { x: W / 2, y: H / 2 }
         : {
           x: state.ball.x + (tight && attacking ? (state.ball.x > 940 ? 46 : -46) : 0),
-          // V5.3 Ball Polish: during a goal celebration the lift is SMALLER
-          // (12 px) than the attacking lift (24 px) — the celebrating scorer
-          // jogs back below the ball, and a large lift pushed the controlled
-          // player's feet off the bottom edge (verified in goal/21: feet cut
-          // by the hint bar at 24 px and at 36 px alike). At 12 px the ball
-          // still sits well clear of the GOAL! banner while the scorer's
-          // feet come back into frame.
+          // V5.3 Ball Polish: celebration lift 12 px — a larger lift cut the scorer's feet.
           y: state.ball.y - (state.phase === 'celebrate' ? 12 : tight ? 24 : 0),
         };
       zoomTarget = computeZoomTarget(state, screen, ui);

@@ -63,12 +63,7 @@ export function stageShot(name, world) {
   }
 
   if (name === 'heroClose') {
-    // V5.3 Ball Polish: a closer hero candidate — the same attacking-frame
-    // search as 'hero' (duel cluster around the ball, either final third),
-    // pinned at the 1.2x attacking zoom instead of 1.0x, so the war room can
-    // compare a tighter cover against the full-pitch frame. The final set
-    // must still contain at least one authentic full-pitch frame with both
-    // goals; that decision belongs to the war room, not to this scene.
+    // V5.3 Ball Polish: closer hero candidate — 'hero' search at 1.2x zoom.
     let elapsed = 0;
     const steps = Math.floor(PLAY_SECONDS / STEP);
     for (let i = 0; i < steps; i += 1) {
