@@ -72,8 +72,8 @@ export const AI = {
 export const TEAMS = {
   // Street clubs of the Rooftop League. Home attacks right, away attacks left.
   // Format: 3v3 outfield plus a goalkeeper per side — 4v4 on the pitch.
-  home: { name: 'NEON AZURE', short: 'AZU', club: 'AZURE', kit: '#22b8f0', kitDark: '#0b5fa8', trim: '#ff2e88', stripe: '#ff2e88', keeperKit: '#f2c94c', keeperDark: '#8a6d00' },
-  away: { name: 'MONSTERS', short: 'MON', club: 'MONSTERS', kit: '#e0492f', kitDark: '#8f1d10', trim: '#f2c94c', stripe: '#f2c94c', keeperKit: '#4ade80', keeperDark: '#166534' },
+  home: { name: 'NEON AZURE', short: 'AZU', club: 'AZURE', kit: '#0aa5f5', kitDark: '#1c6ad4', trim: '#fe269b', stripe: '#fe269b', keeperKit: '#2e9e4f', keeperDark: '#14532a' },
+  away: { name: 'MONSTERS', short: 'MON', club: 'MONSTERS', kit: '#e1513b', kitDark: '#8f1d10', trim: '#fbc71c', stripe: '#fbc71c', keeperKit: '#4ade80', keeperDark: '#166534' },
 };
 
 /** Original stylised character looks: one skin tone and hair style per
@@ -108,9 +108,9 @@ export const PALETTE = {
   backdrop: '#070a18',
   stand: '#0d1126',
   skyline: '#141a38',
-  skylineLit: '#f2c94c',
-  neon: '#22d3ee',
-  neonPink: '#ff2e88',
+  skylineLit: '#fec742',
+  neon: '#27d9ff',
+  neonPink: '#ff45a5',
   grassA: '#0d5c30',
   grassB: '#0a4526',
   grassNight: '#062b18',
@@ -125,7 +125,7 @@ export const PALETTE = {
   muted: '#9fb0c3',
   panel: 'rgba(8,12,28,0.88)',
   panelEdge: 'rgba(34,211,238,0.35)',
-  gold: '#f2c94c',
+  gold: '#ffc949',
   green: '#4ade80',
 };
 

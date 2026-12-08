@@ -142,6 +142,15 @@ export function createRenderer(canvas, camMode = 'flat') {
       }
     }
     
+    for (const [tx, ty] of [[210, 30], [1010, 22]]) {
+      c.fillStyle = 'rgba(16,20,48,0.9)';
+      c.fillRect(tx - 14, ty, 28, 26);
+      c.beginPath(); c.moveTo(tx - 16, ty); c.lineTo(tx, ty - 10); c.lineTo(tx + 16, ty); c.closePath(); c.fill();
+      c.strokeStyle = 'rgba(16,20,48,0.9)'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(tx - 10, ty + 26); c.lineTo(tx - 12, PITCH.top); c.moveTo(tx + 10, ty + 26); c.lineTo(tx + 12, PITCH.top); c.stroke();
+      c.fillStyle = 'rgba(254,199,66,0.7)';
+      c.fillRect(tx - 8, ty + 8, 4, 5); c.fillRect(tx + 4, ty + 8, 4, 5);
+    }
     const neonColors = ['#22d3ee', '#ff2e88', '#f2c94c'];
     for (let i = 0; i < 14; i += 1) {
       const bw = 62 + ((i * 37) % 46);
@@ -524,6 +533,13 @@ export function createRenderer(canvas, camMode = 'flat') {
       for (let fx = 12; fx < W; fx += 24) { ctx.moveTo(fx, fy); ctx.lineTo(fx, fy + 5); }
       ctx.stroke();
     }
+    ctx.strokeStyle = 'rgba(160,175,205,0.28)';
+    ctx.lineWidth = 1;
+    for (const fy of [85, 660]) {
+      ctx.beginPath();
+      for (let fx = 0; fx < W; fx += 16) { ctx.moveTo(fx, fy); ctx.lineTo(fx + 8, fy + 8); ctx.moveTo(fx + 8, fy); ctx.lineTo(fx, fy + 8); }
+      ctx.stroke();
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -715,6 +731,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     const skin = SKINS[player.index % SKINS.length];
     const hair = HAIRS[player.index % HAIRS.length];
     const dir = player.faceX >= 0 ? 1 : -1;
+    const back = Math.abs(player.faceY) > Math.abs(player.faceX) * 1.3 && player.faceY < 0;
     const speed = Math.hypot(player.vx, player.vy);
     const speedFactor = Math.min(1, speed / 240);
     const phase = time * 11 + player.index * 1.9;
@@ -881,8 +898,8 @@ export function createRenderer(canvas, camMode = 'flat') {
       const gx = flowThreat ? 24 : 16;
       const gy = flowThreat ? 8 : 16;
       ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(player.x - gx, shoulderY + gy - swing * 0.7, 4, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(player.x + gx, shoulderY + gy + swing * 0.7, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(player.x - gx, shoulderY + gy - swing * 0.7, 5.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(player.x + gx, shoulderY + gy + swing * 0.7, 5.5, 0, Math.PI * 2); ctx.fill();
     }
     
     
@@ -920,13 +937,30 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.fillStyle = team.trim;
       ctx.fillRect(player.x + (dir > 0 ? 2 : -13), headY - 4, 11, 3.5);
     }
-    
-    ctx.fillStyle = '#101828';
-    ctx.beginPath(); ctx.arc(player.x + dir * 2 - 3.5, headY - 1, 1.7, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(player.x + dir * 2 + 3.5, headY - 1, 1.7, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(16,24,40,0.75)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.arc(player.x + dir * 2, headY + 2, 3.5, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+    if (back) {
+      ctx.fillStyle = '#101014';
+      ctx.beginPath(); ctx.arc(player.x + dir * 2, headY - 1, 10.5, 0, Math.PI * 2); ctx.fill();
+      if (hair === 'headband') { ctx.fillStyle = team.trim; ctx.fillRect(player.x - 8, headY - 5, 20, 3.5); }
+      if (hair === 'afro') {
+        ctx.beginPath(); ctx.arc(player.x + dir * 2 - 8, headY - 1, 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(player.x + dir * 2 + 8, headY - 1, 5.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = skin;
+      ctx.beginPath(); ctx.arc(player.x + dir * 2, headY + 7, 4, 0, Math.PI * 2); ctx.fill();
+    }
+    if (!back) {
+      ctx.fillStyle = '#101828';
+      ctx.beginPath(); ctx.arc(player.x + dir * 2 - 3.5, headY - 1, 1.7, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(player.x + dir * 2 + 3.5, headY - 1, 1.7, 0, Math.PI * 2); ctx.fill();
+      if (celebrating) {
+        ctx.fillStyle = '#7c2d12';
+        ctx.beginPath(); ctx.ellipse(player.x + dir * 2, headY + 3, 2.6, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.strokeStyle = 'rgba(16,24,40,0.75)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(player.x + dir * 2, headY + 2, 3.5, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+      }
+    }
     
     const shirtNo = { keeper: '1', defender: '4', midfielder: '8', forward: '10' }[player.role] || '';
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
@@ -1773,7 +1807,7 @@ export function createRenderer(canvas, camMode = 'flat') {
       
       
       
-      if (screen === SCREEN_PLAY && ui.flowShot && state.ball.owner == null) {
+      if (screen === SCREEN_PLAY && ui.flowShot && state.ball.owner == null && !ui.banner) {
         ctx.save();
         ctx.globalAlpha = ui && ui.reduceShake ? 0.95 : 0.92 + Math.sin(time * 10) * 0.08;
         ctx.font = `900 44px ${FONT}`;
