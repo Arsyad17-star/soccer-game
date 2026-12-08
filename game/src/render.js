@@ -1,8 +1,8 @@
-// Canvas rendering: pitch, crowd, players, ball, HUD, every screen. The
-// renderer only paints; the world decides what is there. All drawing is in
-// the 1280x720 logical pitch space; main.js scales the canvas. Physics and
-// collision geometry are untouched: a player's (x, y) is the centre of the
-// simulation circle; the character is drawn with its feet at y + 12.
+
+
+
+
+
 
 import { BALL, COMBO, FONT, HAIRS, MATCH_SECONDS, PITCH, PALETTE, PLAYER, SKINS, TEAMS } from './config.js';
 
@@ -30,8 +30,8 @@ function formatClock(seconds) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-// Flat top-down projection (identity): world == screen. Characters stand
-// up from their ground point; HUD, menus and overlays stay in screen space.
+
+
 const CAMS = {
   flat: {
     proj: (x, y) => ({ x, y }),
@@ -39,8 +39,8 @@ const CAMS = {
   },
 };
 
-// V5.3 — hybrid camera: 1.0x overview, 1.2x attacking third, 1.7x Flow Shot /
-// celebration. Simulation untouched; only the world-to-screen mapping changes.
+
+
 const CAM_MAX_ZOOM = 1.7;
 const CAM_ATTACK_ZOOM = 1.2;
 const CAM_FOCUS = { x: 640, y: 360 };
@@ -52,21 +52,21 @@ export function createRenderer(canvas, camMode = 'flat') {
   const ctx = canvas.getContext('2d');
   const W = PITCH.width;
   const H = PITCH.height;
-  // Camera state (world-space focus point, smoothed in live play) plus the
-  // hybrid zoom: `zoom` is the current zoom, `zoomTarget` where it is
-  // heading. A staged frame may pin the zoom (zoomOverride) so a
-  // screenshot is deterministic.
+  
+  
+  
+  
   let focus = { x: CAM_FOCUS.x, y: CAM_FOCUS.y };
   let zoom = 1.0;
   let zoomTarget = 1.0;
   let zoomOverride = null;
-  let camLocked = false; // V key: lock the full-pitch 1.0x overview.
+  let camLocked = false; 
   let lastCamTime = null;
-  // V5.3 Ultimate: the clamp keeps a goal-depth margin at the left/right
-  // edges so the net is never cut at 1.7x. No vertical margin: the
-  // -24 px framing bias already lifts the view, and a lower clamp let the
-  // stand/crowd eat the bottom of bottom-edge frames (verified in
-  // flowcharge/11 — a bottom-heavy frame with the pitch top cut).
+  
+  
+  
+  
+  
   function clampFocus(f) {
     const hw = W / 2 / zoom;
     const hh = H / 2 / zoom;
@@ -75,13 +75,13 @@ export function createRenderer(canvas, camMode = 'flat') {
       y: Math.max(hh, Math.min(H - hh, f.y)),
     };
   }
-  // World -> screen under the current camera (HUD elements use this).
+  
   function toScreen(x, y) {
     return { x: W / 2 + (x - focus.x) * zoom, y: H / 2 + (y - focus.y) * zoom };
   }
-  // Zoom target for the current game situation (1.0 normal, 1.2 attacking
-  // third, 1.7 Flow Shot / celebration). Reduced motion and the full-time
-  // and title screens always stay at 1.0x.
+  
+  
+  
   function computeZoomTarget(state, screen, ui) {
     if (camLocked) return 1.0;
     if (zoomOverride !== null) return zoomOverride;
@@ -95,7 +95,7 @@ export function createRenderer(canvas, camMode = 'flat') {
   }
   const cy = (PITCH.top + PITCH.bottom) / 2;
 
-  /** Trace a projected polygon through world points. */
+  
   function tracePoly(c, points) {
     c.beginPath();
     points.forEach(([x, y], i) => {
@@ -106,7 +106,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     c.closePath();
   }
 
-  /** Projected circle (world) as a polygon — becomes an ellipse on screen. */
+  
   function traceWorldCircle(c, cx, cy0, r, segments = 48) {
     c.beginPath();
     for (let i = 0; i <= segments; i += 1) {
@@ -118,10 +118,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     c.closePath();
   }
 
-  /** Rooftop League at night, painted once into the static background:
-   *  a dusk sky, a city skyline with lit windows and neon rooftop signs,
-   *  floodlight towers at the corners, and the pitch itself. The crowd is
-   *  animated and drawn every frame on top of this. */
+  
   function drawSkyline(c) {
     const sky = c.createLinearGradient(0, 0, 0, PITCH.top);
     sky.addColorStop(0, '#1b1040');
@@ -129,9 +126,9 @@ export function createRenderer(canvas, camMode = 'flat') {
     sky.addColorStop(1, '#0d1126');
     c.fillStyle = sky;
     c.fillRect(0, 0, W, PITCH.top);
-    // V5.3: a far skyline layer — taller, darker silhouettes behind the
-    // main façades, some with antenna beacons — so the city has depth
-    // instead of one flat strip.
+    
+    
+    
     for (let i = 0; i < 8; i += 1) {
       const bw = 70 + ((i * 53) % 60);
       const bh = 58 + ((i * 71) % 62);
@@ -144,16 +141,16 @@ export function createRenderer(canvas, camMode = 'flat') {
         c.beginPath(); c.arc(bx + bw / 2, PITCH.top - bh - 16, 2.5, 0, Math.PI * 2); c.fill();
       }
     }
-    // Buildings: varied heights, lit windows, neon rooftop signs.
+    
     const neonColors = ['#22d3ee', '#ff2e88', '#f2c94c'];
     for (let i = 0; i < 14; i += 1) {
       const bw = 62 + ((i * 37) % 46);
       const bh = 34 + ((i * 53) % 52);
       const bx = i * 94 - 8;
       const by = PITCH.top - bh;
-      // V3 (red-team fix): the skyline was nearly invisible — dark buildings
-      // on a dark sky read as empty space, so the "rooftop" identity rested
-      // on text alone. Lighter façades and more, brighter windows.
+      
+      
+      
       const g = c.createLinearGradient(0, by, 0, PITCH.top);
       g.addColorStop(0, '#3a4780');
       g.addColorStop(1, '#1d2449');
@@ -172,8 +169,8 @@ export function createRenderer(canvas, camMode = 'flat') {
         c.fillRect(bx + 10, by + 3, bw - 20, 3);
       }
     }
-    // Moon with a soft halo, upper right — a night-sky anchor the old
-    // skyline lacked (prototype B).
+    
+    
     const moon = c.createRadialGradient(W - 150, 34, 4, W - 150, 34, 44);
     moon.addColorStop(0, 'rgba(255,246,200,0.95)');
     moon.addColorStop(0.35, 'rgba(255,246,200,0.55)');
@@ -182,15 +179,15 @@ export function createRenderer(canvas, camMode = 'flat') {
     c.beginPath(); c.arc(W - 150, 34, 44, 0, Math.PI * 2); c.fill();
     c.fillStyle = '#fff6c8';
     c.beginPath(); c.arc(W - 150, 34, 16, 0, Math.PI * 2); c.fill();
-    // String lights along the top of the stands (prototype B): warm dots
-    // that make the rooftop feel inhabited at night.
+    
+    
     for (let lx = 8; lx < W - 8; lx += 26) {
       c.fillStyle = (lx / 26) % 3 === 0 ? '#ffe08a' : '#9fdcff';
       c.beginPath(); c.arc(lx, PITCH.top - 4 + Math.sin(lx * 0.05) * 2, 2.2, 0, Math.PI * 2); c.fill();
     }
-    // Rooftop signage, kept clear of the centre scoreboard (x 405-875).
-    // V5.3 Ultimate: two club banners hang from the skyline — azure left,
-    // red right — so the clubs own the arena, not just the kits.
+    
+    
+    
     for (const [bx, team] of [[330, TEAMS.home], [920, TEAMS.away]]) {
       c.beginPath();
       c.moveTo(bx, 10); c.lineTo(bx + 30, 10); c.lineTo(bx + 30, 32);
@@ -204,7 +201,7 @@ export function createRenderer(canvas, camMode = 'flat') {
       c.textAlign = 'center'; c.textBaseline = 'middle';
       c.fillText(team.short[0], bx + 15, 28);
     }
-    // Floodlight masts are vertical poles at the very edges, clear of the text.
+    
     c.font = `800 15px ${FONT}`;
     c.textAlign = 'left';
     c.textBaseline = 'middle';
@@ -214,8 +211,8 @@ export function createRenderer(canvas, camMode = 'flat') {
     c.textAlign = 'right';
     c.fillText('NIGHT 01', W - 48, 22);
     c.textAlign = 'center';
-    // V5.3 Ultimate: floodlight fixtures read as hardware — a housing,
-    // a lamp grid and a halo — not a bare dot on a pole.
+    
+    
     for (const fx of [22, W - 22]) {
       c.strokeStyle = 'rgba(200,210,230,0.8)';
       c.lineWidth = 3;
@@ -245,23 +242,23 @@ export function createRenderer(canvas, camMode = 'flat') {
     c.moveTo(W - 60, 30); c.lineTo(W - 220, 170); c.lineTo(W, 170); c.closePath(); c.fill();
   }
 
-  // The static background (skyline, stands base, grass, markings, glow,
-  // vignette) is painted once to an offscreen canvas (see ensureBgZoom).
+  
+  
   function paintStaticBackground(c) {
     drawSkyline(c);
-    // V5: flat pitch — proj() is the identity, so world markings land
-    // directly on screen.
+    
+    
     const pitchTopY = Math.min(proj(PITCH.left, PITCH.top).y, proj(PITCH.right, PITCH.top).y);
     const pitchBottomY = Math.max(proj(PITCH.left, PITCH.bottom).y, proj(PITCH.right, PITCH.bottom).y);
     const pitchLeftX = Math.min(proj(PITCH.left, PITCH.top).x, proj(PITCH.left, PITCH.bottom).x);
     const pitchRightX = Math.max(proj(PITCH.right, PITCH.top).x, proj(PITCH.right, PITCH.bottom).x);
-    // Lower stand terrace below the pitch.
+    
     c.fillStyle = PALETTE.stand;
     c.fillRect(0, pitchBottomY, W, H - pitchBottomY);
     c.fillStyle = 'rgba(34,211,238,0.25)';
     c.fillRect(0, pitchBottomY, W, 3);
-    // V5.3 Ultimate: advertising boards along the bottom touchline — the
-    // arena reads as a sponsored street-football venue, not a bare pitch.
+    
+    
     const boardLabels = ['KICKOFF!', 'ROOFTOP LEAGUE', 'NEON AZURE', 'MONSTERS', 'FLOW SHOT'];
     const boardColors = ['#22b8f0', '#1d2449', '#0b5fa8', '#8f1d10', '#8a6d00'];
     const boardY = pitchBottomY + 5;
@@ -276,24 +273,24 @@ export function createRenderer(canvas, camMode = 'flat') {
       c.fillStyle = '#ffffff';
       c.fillText(boardLabels[i], i * boardW + boardW / 2, boardY + boardH / 2 + 1);
     }
-    // Night pitch: deep emerald with a soft floodlight glow at centre.
+    
     const glow = c.createRadialGradient(W / 2, (pitchTopY + pitchBottomY) / 2, 60, W / 2, (pitchTopY + pitchBottomY) / 2, 720);
     glow.addColorStop(0, 'rgba(120,220,160,0.16)');
     glow.addColorStop(1, 'rgba(120,220,160,0)');
     const vig = c.createRadialGradient(W / 2, (pitchTopY + pitchBottomY) / 2, 320, W / 2, (pitchTopY + pitchBottomY) / 2, 780);
     vig.addColorStop(0, 'rgba(0,0,0,0)');
     vig.addColorStop(1, 'rgba(2,6,18,0.42)');
-    // Pitch texture: mow stripes + speckles, drawn as projected quads.
+    
     const pg = c.createLinearGradient(0, pitchTopY, 0, pitchBottomY);
     pg.addColorStop(0, '#0e5c31');
     pg.addColorStop(1, '#062b18');
     c.fillStyle = pg;
     tracePoly(c, [[PITCH.left, PITCH.top], [PITCH.right, PITCH.top], [PITCH.right, PITCH.bottom], [PITCH.left, PITCH.bottom]]);
     c.fill();
-    // V5.3 Ultimate: the city stands behind the goals, not just above the
-    // pitch — dark rooftop slabs with lit windows fill the left/right
-    // margins, so the full-pitch cover reads as a rooftop arena from
-    // every side instead of a green rectangle with empty flanks.
+    
+    
+    
+    
     for (const side of [0, 1]) {
       const mx0 = side === 0 ? 0 : PITCH.right;
       const mw = (side === 0 ? PITCH.left : W) - mx0;
@@ -330,8 +327,8 @@ export function createRenderer(canvas, camMode = 'flat') {
       c.fillStyle = i % 3 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.08)';
       c.fillRect(p.x, p.y, 3, 2);
     }
-    // V5.3 Ultimate: a cross mowing pattern — horizontal bands over the
-    // vertical stripes — so the pitch reads as a maintained arena surface.
+    
+    
     const bandH = (PITCH.bottom - PITCH.top) / 4;
     for (let i = 0; i < 4; i += 1) {
       const y0 = PITCH.top + i * bandH;
@@ -339,12 +336,12 @@ export function createRenderer(canvas, camMode = 'flat') {
       tracePoly(c, [[PITCH.left, y0], [PITCH.right, y0], [PITCH.right, y0 + bandH], [PITCH.left, y0 + bandH]]);
       c.fill();
     }
-    // Floodlight glow + vignette over the projected pitch.
+    
     c.save();
     tracePoly(c, [[PITCH.left, PITCH.top], [PITCH.right, PITCH.top], [PITCH.right, PITCH.bottom], [PITCH.left, PITCH.bottom]]);
     c.clip();
-    // V5.3: warm floodlight pools at each goalmouth — the pitch reads as
-    // lit by the corner towers, not uniformly flat.
+    
+    
     for (const px of [PITCH.left + 130, PITCH.right - 130]) {
       const pool = c.createRadialGradient(px, cy, 10, px, cy, 280);
       pool.addColorStop(0, 'rgba(255,244,200,0.07)');
@@ -364,14 +361,14 @@ export function createRenderer(canvas, camMode = 'flat') {
     c.fillStyle = vig;
     c.fillRect(pitchLeftX, pitchTopY, pitchRightX - pitchLeftX, pitchBottomY - pitchTopY);
     c.restore();
-    // Neon touchline glow under the white line.
+    
     c.strokeStyle = PALETTE.lineGlow;
     c.globalAlpha = 0.85;
     c.lineWidth = 11;
     tracePoly(c, [[PITCH.left, PITCH.top], [PITCH.right, PITCH.top], [PITCH.right, PITCH.bottom], [PITCH.left, PITCH.bottom]]);
     c.stroke();
     c.globalAlpha = 1;
-    // Touchlines and markings, all projected.
+    
     c.strokeStyle = PALETTE.line;
     c.lineWidth = 3;
     c.shadowColor = 'rgba(34,211,238,0.9)';
@@ -384,8 +381,8 @@ export function createRenderer(canvas, camMode = 'flat') {
     traceWorldCircle(c, W / 2, cy, 86);
     c.stroke();
     { const p = proj(W / 2, cy); c.fillStyle = PALETTE.line; c.beginPath(); c.arc(p.x, p.y, 5, 0, Math.PI * 2); c.fill(); }
-    // No centre wordmark: the red team found the faint "KICKOFF!" ghost text
-    // reads like a leftover debug stamp in still screenshots.
+    
+    
     for (const side of [-1, 1]) {
       const x = side < 0 ? PITCH.left : PITCH.right;
       const dir = side < 0 ? 1 : -1;
@@ -397,10 +394,10 @@ export function createRenderer(canvas, camMode = 'flat') {
       c.stroke();
       tracePoly(c, [[x, cy - 92], [xIn2, cy - 92], [xIn2, cy + 92], [x, cy + 92]]);
       c.stroke();
-      // Penalty spot (projected) — deliberately smaller and dimmer than the
-      // ball so the two are never confused (V4 ball readability).
+      
+      
       { const p = proj(x + dir * 104, cy); c.fillStyle = 'rgba(255,255,255,0.75)'; c.beginPath(); c.arc(p.x, p.y, 3, 0, Math.PI * 2); c.fill(); }
-      // Penalty arc: sampled world arc, projected.
+      
       c.beginPath();
       for (let i = 0; i <= 24; i += 1) {
         const a = (side < 0 ? -0.9 : Math.PI - 0.9) + (i / 24) * 1.8;
@@ -409,7 +406,7 @@ export function createRenderer(canvas, camMode = 'flat') {
         else c.lineTo(p.x, p.y);
       }
       c.stroke();
-      // Corner arcs (projected quarter circles, bulging into play).
+      
       for (const cornerY of [PITCH.top, PITCH.bottom]) {
         const top = cornerY === PITCH.top;
         const a0 = top ? (side < 0 ? 0 : Math.PI / 2) : (side < 0 ? -Math.PI / 2 : Math.PI);
@@ -423,7 +420,7 @@ export function createRenderer(canvas, camMode = 'flat') {
         }
         c.stroke();
       }
-      // Corner flags, small so they read as flags, not artefacts.
+      
       for (const cornerY of [PITCH.top, PITCH.bottom]) {
         const p = proj(x, cornerY);
         const up = cornerY === PITCH.top ? -1 : 1;
@@ -436,10 +433,10 @@ export function createRenderer(canvas, camMode = 'flat') {
     }
   }
 
-  // The static background is pre-rendered ONCE at max-zoom resolution and
-  // blitted in screen space (a 1:1 cache under the 1.7x transform cost ~30%
-  // FPS in the headless A/B). At lower zooms the source rect widens instead
-  // of rescaling per frame.
+  
+  
+  
+  
   let bgZoomCanvas = null;
   function ensureBgZoom() {
     if (bgZoomCanvas) return;
@@ -452,9 +449,9 @@ export function createRenderer(canvas, camMode = 'flat') {
   }
 
   function drawPitch(time) {
-    // The static background is blitted 1:1 in draw() before the world
-    // transform (see ensureBgZoom); only the moving light sweep is drawn
-    // here, under the camera.
+    
+    
+    
     const sweep = (time * 40) % (W + 400) - 200;
     const gradient = ctx.createLinearGradient(sweep - 120, 0, sweep + 120, 0);
     gradient.addColorStop(0, 'rgba(255,255,255,0)');
@@ -464,11 +461,10 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.fillRect(PITCH.left, PITCH.top, PITCH.right - PITCH.left, PITCH.bottom - PITCH.top);
   }
 
-  /** The crowd: head-and-shoulders silhouettes in the stands, swaying and
-   *  jumping when excited (a goal). Two rows top, two rows bottom. */
+  
   function drawCrowd(time, excite) {
-    // Dark silhouette stand (two rows top, two rows bottom): reads as a
-    // crowd without competing with the players for attention.
+    
+    
     const colors = ['#1b2342', '#232c52', '#161d38', '#1e2748'];
     const rows = [
       { y: 74, n: 36, flip: false },
@@ -479,16 +475,16 @@ export function createRenderer(canvas, camMode = 'flat') {
     for (const [rowIndex, row] of rows.entries()) {
       for (let i = 0; i < row.n; i += 1) {
         const x = 24 + (i + 0.5 + (rowIndex % 2) * 0.5) * ((W - 48) / row.n);
-        // 5 and 11 are coprime to the 7 crowd colours, so each row mixes
-        // colours instead of turning monochrome (an earlier seed, i*7+..,
-        // made every row a single colour).
+        
+        
+        
         const seed = i * 5 + rowIndex * 11;
-        if ((seed * 7) % 11 === 0) continue; // gaps: the stand is not a solid wall
+        if ((seed * 7) % 11 === 0) continue; 
         const wave = Math.sin(time * 2.2 + seed * 0.7) * 1.6;
         const jump = excite > 0.05 ? Math.abs(Math.sin(time * 9 + seed)) * 9 * excite : 0;
         const y = row.y - jump + wave - ((seed * 3) % 17 === 0 ? 6 : 0);
-        // V5.3 Ultimate: crowd variation — head/shoulder size differs per
-        // figure, and some supporters throw their arms up when excited.
+        
+        
         const hr = 5 + (seed % 4);
         ctx.fillStyle = colors[seed % colors.length];
         ctx.globalAlpha = 0.95;
@@ -504,13 +500,13 @@ export function createRenderer(canvas, camMode = 'flat') {
           ctx.beginPath(); ctx.moveTo(x - 8, y + 10); ctx.lineTo(x - 13, y - 6); ctx.stroke();
           ctx.beginPath(); ctx.moveTo(x + 8, y + 10); ctx.lineTo(x + 13, y - 6); ctx.stroke();
         }
-        // Sparse phone lights: a few spectators hold up glowing screens.
+        
         if ((seed * 13) % 17 === 0) {
           ctx.fillStyle = 'rgba(180,220,255,0.85)';
           ctx.fillRect(x - 2, y + 4, 4, 6);
         }
-        // V5.3: a few supporters wave tiny club flags — the crowd reads as
-        // people at a match, not a wallpaper pattern.
+        
+        
         if ((seed * 7) % 13 === 0) {
           ctx.strokeStyle = 'rgba(220,228,240,0.8)';
           ctx.lineWidth = 1.5;
@@ -531,15 +527,15 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.globalAlpha = 1;
   }
 
-  // Goal geometry, one projection for both ends (mirrored by side). The
-  // scoring plane is the goal line (x, cy +/- goalHalf); posts stand POST_H
-  // up from the post anchors; the crossbar joins the post tops; the net runs
-  // goalDepth behind the line to a rear frame (posts + crossbar) and the
-  // top/side nets close the box. The back pass (net + rear frame) paints
-  // under the players; the front pass (posts + crossbar) paints over them,
-  // so the frame occludes what is behind the line while the ball in the net
-  // stays visible through the mesh. Scoring geometry is untouched: the
-  // mouth is exactly goalHalf either side of cy, on the goal line.
+  
+  
+  
+  
+  
+  
+  
+  
+  
   const POST_H = 34;
   function goalGeom(side) {
     const x = side < 0 ? PITCH.left : PITCH.right;
@@ -570,9 +566,9 @@ export function createRenderer(canvas, camMode = 'flat') {
       const bulgeDir = side < 0 ? -1 : 1;
       const ballX = isScored ? state.ball.x : 0;
       const ballY = isScored ? state.ball.y : 0;
-      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.strokeStyle = 'rgba(201,210,224,0.6)';
       ctx.lineWidth = 1;
-      for (let gx = nx0; gx <= nx1; gx += 12) {
+      for (let gx = nx0; gx <= nx1; gx += 8) {
         const a = proj(gx, top);
         const b = proj(gx, bot);
         ctx.beginPath();
@@ -586,7 +582,7 @@ export function createRenderer(canvas, camMode = 'flat') {
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
       }
-      for (let gy = top; gy <= bot; gy += 12) {
+      for (let gy = top; gy <= bot; gy += 8) {
         const a = proj(nx0, gy);
         const b = proj(nx1, gy);
         ctx.beginPath();
@@ -600,22 +596,22 @@ export function createRenderer(canvas, camMode = 'flat') {
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
       }
-      // Rear frame: dimmer posts at the back line, joined by a rear crossbar.
-      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-      ctx.lineWidth = 5;
+      
+      ctx.strokeStyle = 'rgba(53,224,230,0.55)';
+      ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(backX, top - POST_H);
       ctx.lineTo(backX, bot - POST_H);
       ctx.stroke();
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 3;
       for (const py of [top, bot]) {
         ctx.beginPath();
         ctx.moveTo(backX, py);
         ctx.lineTo(backX, py - POST_H);
         ctx.stroke();
       }
-      // Top net: the surface from the front crossbar to the rear one, with
-      // mesh lines along the depth; side nets close the two walls.
+      
+      
       ctx.fillStyle = 'rgba(255,255,255,0.07)';
       tracePoly(ctx, [[x, top - POST_H], [backX, top - POST_H], [backX, bot - POST_H], [x, bot - POST_H]]);
       ctx.fill();
@@ -633,7 +629,15 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.fill();
       tracePoly(ctx, [[x, bot], [backX, bot], [backX, bot - POST_H], [x, bot - POST_H]]);
       ctx.fill();
-      // Goal line on the ground.
+      ctx.strokeStyle = 'rgba(201,210,224,0.35)';
+      ctx.lineWidth = 1;
+      for (const py of [top, bot]) {
+        ctx.beginPath();
+        ctx.moveTo(x, py - POST_H);
+        ctx.lineTo(backX, py);
+        ctx.stroke();
+      }
+      
       const g0 = proj(x, top);
       const g1 = proj(x, bot);
       ctx.strokeStyle = 'rgba(255,255,255,0.9)';
@@ -660,8 +664,8 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.stroke();
     }
   }
-  // Front frame, painted over the players: the two posts (anchored at the
-  // collision endpoints, gold caps) and the crossbar joining their tops.
+  
+  
   function drawGoalFront() {
     for (const side of [-1, 1]) {
       const { x, top, bot } = goalGeom(side);
@@ -671,28 +675,25 @@ export function createRenderer(canvas, camMode = 'flat') {
         ctx.ellipse(x, py + 4, 10, 4, 0, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.strokeStyle = '#f8fafc';
-      ctx.lineWidth = 7;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(x, top - POST_H);
-      ctx.lineTo(x, bot - POST_H);
+      const tg = ctx.createLinearGradient(x - 4, 0, x + 4, 0);
+      tg.addColorStop(0, '#c7cdd8');
+      tg.addColorStop(0.5, '#f4f7fb');
+      tg.addColorStop(1, '#9aa3b2');
+      ctx.fillStyle = tg;
+      roundRect(ctx, x - 4, top - POST_H, 8, bot - top + POST_H, 4);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(15,23,42,0.55)';
+      ctx.lineWidth = 1;
+      roundRect(ctx, x - 4, top - POST_H, 8, bot - top + POST_H, 4);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(15,23,42,0.5)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(x, top - POST_H + 4);
-      ctx.lineTo(x, bot - POST_H + 4);
-      ctx.stroke();
-      ctx.lineCap = 'butt';
-      for (const py of [top, bot]) {
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(x - 6, py - POST_H, 12, POST_H + 6);
-        ctx.strokeStyle = 'rgba(15,23,42,0.65)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x - 6, py - POST_H, 12, POST_H + 6);
-        ctx.fillStyle = '#f2c94c';
-        ctx.fillRect(x - 6, py - POST_H, 12, 8);
+      ctx.fillStyle = '#f9bc2c';
+      ctx.strokeStyle = 'rgba(15,23,42,0.6)';
+      ctx.lineWidth = 1;
+      for (const jy of [top - POST_H, bot - POST_H, top, bot]) {
+        ctx.beginPath();
+        ctx.arc(x, jy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       }
     }
   }
@@ -704,8 +705,8 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.fill();
   }
 
-  // One original stylised football character. Feet at (x, y + 12); head
-  // tops out around y - 46. Simulation circle (radius 15) is untouched.
+  
+  
   function drawPlayer(player, controlled, time, state, ui) {
     const team = player.side === 'home' ? TEAMS.home : TEAMS.away;
     const isKeeper = player.role === 'keeper';
@@ -720,10 +721,10 @@ export function createRenderer(canvas, camMode = 'flat') {
     const swing = Math.sin(phase) * 9 * speedFactor;
     const bob = speedFactor > 0.05 ? Math.abs(Math.cos(phase)) * 3 : Math.sin(time * 2 + player.index) * 1.2;
     const celebrating = state.phase === 'celebrate' && state.lastGoalTeam === player.side;
-    // V5.3 Ultimate: celebration varies by squad number instead of every
-    // scorer raising identical arms — 0: both arms up, 1: knee-slide
-    // (leaned forward, one arm up), 2: arms out wide. Conceding players
-    // slump: head down, arms hanging.
+    
+    
+    
+    
     const celebStyle = player.index % 3;
     const slumped = state.phase === 'celebrate' && state.lastGoalTeam && state.lastGoalTeam !== player.side;
     const jump = celebrating ? Math.abs(Math.sin(time * 6 + player.index * 1.3)) * (celebStyle === 2 ? 10 : 7) : 0;
@@ -731,14 +732,14 @@ export function createRenderer(canvas, camMode = 'flat') {
     const diving = isKeeper && player.saveFlash > 0;
     const lunging = player.tackleTimer > 0.5;
     const charging = controlled && ui && ui.flowReady && ui.charge > 0;
-    // Keeper counterplay: a live Flow Shot flying at his goal puts the
-    // keeper in a ready crouch, arms out — the save is telegraphed.
+    
+    
     const flowThreat = isKeeper && state.ball.flowShot && !state.ball.owner
       && ((player.side === 'home' && state.ball.vx < 0) || (player.side === 'away' && state.ball.vx > 0));
-    // V5.3: a runner leans into the run (more at sprint), so the silhouette
-    // reads as moving — not just legs swinging under a vertical torso.
-    // A kick follows through hard (longer leg, deeper lean); a knee-slide
-    // celebration leans forward; a slumped player hangs his head.
+    
+    
+    
+    
     const lean = kicking ? dir * 0.3 : lunging ? dir * 0.32
       : celebrating && celebStyle === 1 ? dir * 0.3 : slumped ? dir * 0.14
       : charging ? -dir * (0.12 + 0.18 * ui.charge)
@@ -749,14 +750,14 @@ export function createRenderer(canvas, camMode = 'flat') {
     const shoulderY = player.y - 24 - bob - jump - crouch;
     const headY = player.y - 37 - bob - jump - crouch;
 
-    // V4: project the ground point once; the whole figure is drawn in screen
-    // space shifted by (ground - world), so every absolute coordinate below
-    // lands on the projected position in every camera mode.
+    
+    
+    
     const ground = proj(player.x, player.y);
     ctx.save();
     ctx.translate(ground.x - player.x, ground.y - player.y);
     drawShadow(player.x, player.y + 14, PLAYER.radius + 4, 0);
-    // Flow aura around the controlled player while a Flow Shot is armed.
+    
     if (controlled && ui && ui.flowReady) {
       const pulse = 1 + Math.sin(time * 6) * 0.12;
       ctx.strokeStyle = 'rgba(242,201,76,0.9)';
@@ -765,9 +766,9 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.ellipse(player.x, player.y + 14, 26 * pulse, 10 * pulse, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-    // V5.3: while a Flow Shot is being charged, a gold ring swells under
-    // the carrier with the charge — anticipation the player can read at a
-    // glance, not just a static aura.
+    
+    
+    
     if (controlled && ui && ui.flowReady && ui.charge > 0) {
       const ringR = 26 + ui.charge * 36;
       ctx.strokeStyle = `rgba(242,201,76,${(0.45 + 0.4 * ui.charge).toFixed(2)})`;
@@ -779,21 +780,21 @@ export function createRenderer(canvas, camMode = 'flat') {
 
     ctx.save();
     ctx.translate(player.x, feetY);
-    // Three heights per squad (0.94 / 1.00 / 1.06), scaled about the feet
-    // point, so the shadow and the collision circle are untouched.
+    
+    
     const hScale = 0.94 + (player.index % 3) * 0.06;
-    // Build archetypes: keeper widest, forward broad, midfielder slim —
-    // silhouettes differ without colour (V6 Character-First).
+    
+    
     const bScale = isKeeper ? 1.14 : player.role === 'forward' ? 1.08 : player.role === 'midfielder' ? 0.94 : 1;
     ctx.scale(hScale * bScale, hScale);
-    // V5.3: a diving keeper goes near-horizontal, arms out — a save pose,
-    // not a slight tilt.
+    
+    
     if (diving) ctx.rotate(dir * 1.35);
     else if (lean) ctx.rotate(lean);
     ctx.translate(-player.x, -feetY);
 
-    // Legs: dark shorts-to-boots, swinging with the run; kick extends the
-    // front leg into a long follow-through, tackle lunges it, dive tucks both.
+    
+    
     ctx.strokeStyle = '#101828';
     ctx.lineWidth = 6;
     ctx.lineCap = 'round';
@@ -801,19 +802,19 @@ export function createRenderer(canvas, camMode = 'flat') {
     const legB = kicking ? -10 : diving ? -2 : -swing;
     ctx.beginPath(); ctx.moveTo(player.x - 3, hipY); ctx.lineTo(player.x - 3 + legA, feetY); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(player.x + 3, hipY); ctx.lineTo(player.x + 3 + legB, feetY); ctx.stroke();
-    // Socks: a white band above each boot, so legs read as kit, not bare sticks.
+    
     ctx.strokeStyle = '#f8fafc';
     ctx.lineWidth = 4;
     ctx.beginPath(); ctx.moveTo(player.x - 3 + legA * 0.82, feetY - 2); ctx.lineTo(player.x - 3 + legA, feetY); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(player.x + 3 + legB * 0.82, feetY - 2); ctx.lineTo(player.x + 3 + legB, feetY); ctx.stroke();
-    // Boots in the club colour (keeper: white), with a pale sole line.
+    
     ctx.fillStyle = isKeeper ? '#f8fafc' : kit;
     ctx.beginPath(); ctx.ellipse(player.x - 3 + legA, feetY + 1, 6, 3.5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.ellipse(player.x + 3 + legB, feetY + 1, 6, 3.5, 0, 0, Math.PI * 2); ctx.fill();
-    // Shorts.
+    
     ctx.fillStyle = kitDark;
     ctx.fillRect(player.x - 10, hipY - 4, 20, 8);
-    // Torso: jersey with a gradient, a chest stripe and a rim-light edge.
+    
     const g = ctx.createLinearGradient(player.x - 10, 0, player.x + 10, 0);
     g.addColorStop(0, kitDark);
     g.addColorStop(0.5, kit);
@@ -823,8 +824,8 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.fill();
     ctx.fillStyle = team.stripe;
     ctx.fillRect(player.x - 11, shoulderY + 9, 22, 5);
-    // V5.3 Ultimate: jersey collar (trim V at the neck) and sleeve bands
-    // so the shirt reads as a designed kit, not a plain block.
+    
+    
     ctx.fillStyle = team.trim;
     ctx.beginPath();
     ctx.moveTo(player.x - 5, shoulderY + 1);
@@ -845,9 +846,9 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.moveTo(player.x + 9, shoulderY + 3); ctx.lineTo(player.x + 9, hipY); ctx.stroke();
     ctx.restore();
-    // Arms: swing opposite the legs; celebration varies by squad number
-    // (both up / one up knee-slide / arms wide); a dive reaches out; a
-    // slumped player lets both arms hang.
+    
+    
+    
     ctx.strokeStyle = skin;
     ctx.lineWidth = 5;
     if (celebrating && celebStyle === 1) {
@@ -875,7 +876,7 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.beginPath(); ctx.moveTo(player.x - 10, shoulderY + 4); ctx.lineTo(player.x - 16, shoulderY + 16 - swing * 0.7); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(player.x + 10, shoulderY + 4); ctx.lineTo(player.x + 16, shoulderY + 16 + swing * 0.7); ctx.stroke();
     }
-    // Keeper gloves.
+    
     if (isKeeper) {
       const gx = flowThreat ? 24 : 16;
       const gy = flowThreat ? 8 : 16;
@@ -883,8 +884,8 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.beginPath(); ctx.arc(player.x - gx, shoulderY + gy - swing * 0.7, 4, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(player.x + gx, shoulderY + gy + swing * 0.7, 4, 0, Math.PI * 2); ctx.fill();
     }
-    // Head + hair silhouette, facing the run direction; two eyes, a smile
-    // and the classic shirt number for the role (1 / 4 / 8 / 10).
+    
+    
     ctx.fillStyle = skin;
     ctx.beginPath(); ctx.arc(player.x + dir * 2, headY, 10, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = player.index === 3 ? '#1a1a22' : '#101014';
@@ -899,7 +900,7 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.fillStyle = team.trim;
       ctx.fillRect(player.x - 8, headY - 6, 20, 3.5);
     } else if (hair === 'mohawk') {
-      // A tall centre strip — the most distinctive silhouette on the pitch.
+      
       ctx.beginPath(); ctx.arc(player.x + dir * 2, headY - 2, 10, Math.PI, 0); ctx.fill();
       ctx.fillStyle = team.trim;
       ctx.beginPath();
@@ -914,19 +915,19 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.beginPath(); ctx.arc(player.x + dir * 2, headY - 2, 10, Math.PI, 0); ctx.fill();
       ctx.beginPath(); ctx.arc(player.x + dir * 2, headY - 13, 5, 0, Math.PI * 2); ctx.fill();
     } else {
-      // Keeper cap with a brim facing the run direction.
+      
       ctx.beginPath(); ctx.arc(player.x + dir * 2, headY - 2, 10, Math.PI, 0); ctx.fill();
       ctx.fillStyle = team.trim;
       ctx.fillRect(player.x + (dir > 0 ? 2 : -13), headY - 4, 11, 3.5);
     }
-    // Face: two eyes and a small smile, both facing the run direction.
+    
     ctx.fillStyle = '#101828';
     ctx.beginPath(); ctx.arc(player.x + dir * 2 - 3.5, headY - 1, 1.7, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(player.x + dir * 2 + 3.5, headY - 1, 1.7, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(16,24,40,0.75)';
     ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.arc(player.x + dir * 2, headY + 2, 3.5, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
-    // Shirt number, centred on the torso.
+    
     const shirtNo = { keeper: '1', defender: '4', midfielder: '8', forward: '10' }[player.role] || '';
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
     ctx.font = `800 13px ${FONT}`;
@@ -953,7 +954,7 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('YOU', player.x, headY - 32);
-      // Stamina bar under the feet.
+      
       const barW = 44;
       const barX = player.x - barW / 2;
       const barY = player.y + 22;
@@ -967,7 +968,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.restore();
   }
 
-  /** A still character bust for club cards and menus (head + torso). */
+  
   function drawBust(x, y, team, skin, hair, scale) {
     ctx.save();
     ctx.translate(x, y);
@@ -1002,13 +1003,13 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.restore();
   }
 
-  // Visual ball radius 15 (17 Flow) is separate from physics (BALL.radius = 10).
-  const BALL_VISUAL_RADIUS = 15;
-  // V5.3 Ball Polish: panels rotate with distance travelled (teleports excluded).
+  
+  const BALL_VISUAL_RADIUS = 13;
+  
   let ballRoll = 0;
   let ballLastX = null;
   let ballLastY = null;
-  /** Regular-polygon path. */
+  
   function polyPath(c, cx, cy, r, n, rot) {
     c.beginPath();
     for (let i = 0; i < n; i += 1) {
@@ -1020,17 +1021,17 @@ export function createRenderer(canvas, camMode = 'flat') {
     }
     c.closePath();
   }
-  // Ball panels: pentagon + hexagons + rim patches + seams, clipped, rotated.
+  
   function drawBallPanels(br, rot, flowShot, time) {
     const base = ctx.createRadialGradient(-br * 0.35, -br * 0.4, br * 0.1, 0, 0, br * 1.05);
     if (flowShot) {
-      base.addColorStop(0, '#ffe98a');
-      base.addColorStop(0.6, '#f2c94c');
-      base.addColorStop(1, '#a67c00');
+      base.addColorStop(0, '#fff8d6');
+      base.addColorStop(0.6, '#f7d774');
+      base.addColorStop(1, '#c99a2e');
     } else {
       base.addColorStop(0, '#ffffff');
-      base.addColorStop(0.65, '#eef1f4');
-      base.addColorStop(1, '#c3ccd6');
+      base.addColorStop(0.65, '#f4f6fa');
+      base.addColorStop(1, '#c7cdd8');
     }
     ctx.fillStyle = base;
     ctx.beginPath();
@@ -1044,9 +1045,9 @@ export function createRenderer(canvas, camMode = 'flat') {
     const pr = flowShot ? br * 0.46 : br * 0.38;
     const hr = br * 0.34;
     const hd = br * 0.74;
-    const seamW = Math.max(0.8, br * 0.035);
-    const seamCol = flowShot ? 'rgba(120,85,10,0.9)' : 'rgba(21,24,31,0.85)';
-    const patchCol = flowShot ? '#241a05' : '#15181f';
+    const seamW = Math.max(0.6, br * 0.03);
+    const seamCol = flowShot ? '#ffc949' : 'rgba(154,163,178,0.9)';
+    const patchCol = flowShot ? '#241a05' : '#14161d';
     for (let k = 0; k < 5; k += 1) {
       const a = (k / 5) * Math.PI * 2 - Math.PI / 2;
       polyPath(ctx, Math.cos(a) * hd, Math.sin(a) * hd, hr, 6, a + Math.PI / 6);
@@ -1065,18 +1066,9 @@ export function createRenderer(canvas, camMode = 'flat') {
     polyPath(ctx, 0, 0, pr, 5, 0);
     ctx.fillStyle = patchCol;
     ctx.fill();
-    ctx.strokeStyle = flowShot ? '#ffe98a' : '#000000';
+    ctx.strokeStyle = flowShot ? '#ffc949' : '#000000';
     ctx.lineWidth = seamW;
     ctx.stroke();
-    ctx.strokeStyle = seamCol;
-    ctx.lineWidth = seamW;
-    for (let k = 0; k < 5; k += 1) {
-      const a = (k / 5) * Math.PI * 2 - Math.PI / 2;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * pr * 0.98, Math.sin(a) * pr * 0.98);
-      ctx.lineTo(Math.cos(a) * br, Math.sin(a) * br);
-      ctx.stroke();
-    }
     const shade = ctx.createRadialGradient(-br * 0.4, -br * 0.45, br * 0.2, br * 0.25, br * 0.3, br * 1.15);
     shade.addColorStop(0, 'rgba(255,255,255,0.10)');
     shade.addColorStop(0.55, 'rgba(0,0,0,0)');
@@ -1090,7 +1082,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.restore();
   }
   function drawBall(ball, time, flowShot = false, flowCharge = 0) {
-    const br = flowShot ? 17 : BALL_VISUAL_RADIUS;
+    const br = flowShot ? 15 : BALL_VISUAL_RADIUS;
     if (ballLastX !== null) {
       const travelled = Math.hypot(ball.x - ballLastX, ball.y - ballLastY);
       if (travelled < 200) ballRoll += travelled / br;
@@ -1100,21 +1092,21 @@ export function createRenderer(canvas, camMode = 'flat') {
     const g = proj(ball.x, ball.y);
     const bx = g.x;
     const by = g.y;
-    // An owned ball sits at the carrier's feet and the carrier's body
-    // (drawn in front by depth) would hide it in iso: shift the DRAWN ball
-    // 8 screen px toward the viewer so it always peeks out. The shadow
-    // stays at the true ground point; physics is untouched.
+    
+    
+    
+    
     const drawY = by + (ball.owner != null ? 8 : 0);
     const heightPx = ball.z * 0.55;
     drawShadow(bx, by + 6, br + 5, ball.z);
-    const halo = ctx.createRadialGradient(bx, drawY - heightPx, 2, bx, drawY - heightPx, 46);
-    halo.addColorStop(0, flowShot ? 'rgba(242,201,76,0.75)' : 'rgba(255,255,255,0.7)');
+    const halo = ctx.createRadialGradient(bx, drawY - heightPx, 2, bx, drawY - heightPx, 30);
+    halo.addColorStop(0, flowShot ? 'rgba(242,201,76,0.55)' : 'rgba(255,255,255,0.4)');
     halo.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(bx, drawY - heightPx, 34, 0, Math.PI * 2);
+    ctx.arc(bx, drawY - heightPx, 26, 0, Math.PI * 2);
     ctx.fill();
-    // V5.3 Ball Polish: charge pulse — gold ring tightening with live charge.
+    
     if (flowCharge > 0 && ball.owner != null) {
       const pulseR = br + 5 + flowCharge * 9 + Math.sin(time * 12) * 2.5;
       ctx.strokeStyle = `rgba(242,201,76,${(0.35 + 0.45 * flowCharge).toFixed(2)})`;
@@ -1123,7 +1115,7 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.arc(bx, drawY - heightPx, pulseR, 0, Math.PI * 2);
       ctx.stroke();
     }
-    // Trail: velocity ribbon through actual trail points (white normal, gold Flow).
+    
     const speed = Math.hypot(ball.vx, ball.vy);
     if (speed > 260 && ball.trail.length > 2) {
       ctx.lineCap = 'round';
@@ -1159,7 +1151,7 @@ export function createRenderer(canvas, camMode = 'flat') {
         ctx.fill();
       }
     }
-    // Flow Shot flight: two gold speed streaks behind the ball plus a pulsing ring.
+    
     if (flowShot && speed > 200) {
       const ang = Math.atan2(ball.vy, ball.vx);
       ctx.save();
@@ -1182,7 +1174,7 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.beginPath();
       ctx.arc(bx, drawY - heightPx, ringR, 0, Math.PI * 2);
       ctx.stroke();
-      // One restrained gold arc (time-deterministic zigzag).
+      
       const a0 = time * 3 - 0.5;
       const a1 = a0 + Math.sin(time * 13) * 0.5;
       const a2 = a0 + Math.sin(time * 17) * 0.9;
@@ -1205,7 +1197,7 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.arc(bx, drawY - heightPx, br * 1.35, time * 2, time * 2 + Math.PI * 1.2);
       ctx.stroke();
     }
-    // Ball body: panel renderer, rotated by roll; stretch along velocity at speed.
+    
     const squash = ball.z > 0 && ball.vz < 0 ? 0.85 : 1;
     const stretch = speed > 380 ? Math.min(0.3, (speed - 380) / 3000) : 0;
     const velAng = speed > 380 ? Math.atan2(ball.vy, ball.vx) : 0;
@@ -1214,28 +1206,19 @@ export function createRenderer(canvas, camMode = 'flat') {
     if (stretch > 0) ctx.rotate(velAng);
     ctx.scale((1 + stretch) / Math.sqrt(squash), squash * (1 - stretch * 0.5));
     drawBallPanels(br, ballRoll, flowShot, time);
-    // Thin dark rim under the white ring, so the ball never blends into a line.
-    ctx.strokeStyle = 'rgba(0,0,0,0.25)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(0, 0, br + 2.5, 0, Math.PI * 2);
-    ctx.stroke();
-    // High-contrast outer ring, so the ball never blends into a line.
     ctx.save();
     ctx.shadowColor = flowShot ? '#f2c94c' : '#ffffff';
-    ctx.shadowBlur = 12;
-    ctx.strokeStyle = flowShot ? 'rgba(242,201,76,1)' : 'rgba(255,255,255,0.95)';
-    ctx.lineWidth = 4;
+    ctx.shadowBlur = 5;
+    ctx.strokeStyle = flowShot ? 'rgba(255,201,73,1)' : 'rgba(255,255,255,0.95)';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, br + 1, 0, Math.PI * 2);
+    ctx.arc(0, 0, br + 0.5, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
     ctx.restore();
   }
 
-  /** Club badge: a proper shield (flat top, pointed base) in the club kit,
-   *  with a chest stripe, a gold rim and the club initial — V4, distinctive
-   *  at scoreboard size instead of a plain disc. */
+  
   function drawBadge(x, y, r, team) {
     ctx.beginPath();
     ctx.moveTo(x - r, y - r * 0.7);
@@ -1298,9 +1281,9 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.fill();
     ctx.fillStyle = state.clock <= 10 ? '#f87171' : PALETTE.muted;
     ctx.fillText(clockText, W / 2, y + h + 14);
-    // Skill Chain: pill + a segmented Flow meter (combo / flowAt).
-    // V4: only during live play — the pill is stale UI on the full-time
-    // screen (it showed a mid-match CHAIN x2 under the final score).
+    
+    
+    
     if (ui && ui.combo >= 1 && screen === SCREEN_PLAY) {
       const label = ui.flowReady ? `CHAIN x${ui.combo} — FLOW SHOT READY` : `CHAIN x${ui.combo}`;
       ctx.font = `800 13px ${FONT}`;
@@ -1312,7 +1295,7 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.fill();
       ctx.fillStyle = ui.flowReady ? '#1a1200' : PALETTE.text;
       ctx.fillText(label, W / 2, ly + 11);
-      // Flow meter: filled segments under the pill.
+      
       const segW = 16;
       const segGap = 4;
       const totalW = COMBO.flowAt * segW + (COMBO.flowAt - 1) * segGap;
@@ -1409,7 +1392,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.font = `700 16px ${FONT}`;
     ctx.fillStyle = PALETTE.neon;
     ctx.fillText('ROOFTOP LEAGUE  ·  NIGHT 01  ·  3v3 outfield + keepers  ·  90-second matches', W / 2, 276);
-    // The two street clubs facing off tonight, with a character each.
+    
     const cardY = 300;
     const cardW = 300;
     const cardH = 72;
@@ -1432,8 +1415,8 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.font = `600 13px ${FONT}`;
       ctx.fillText(i === 0 ? 'You  ·  attacks right' : 'Rivals  ·  attacks left', cx + 72, cardY + 50);
     }
-    // V5.1: opaque pill behind "VS" — the attract ball drifts near
-    // screen centre and used to land exactly on this text (title/7).
+    
+    
     ctx.fillStyle = PALETTE.panel;
     roundRect(ctx, W / 2 - 26, cardY + cardH / 2 - 16, 52, 32, 10);
     ctx.fill();
@@ -1441,7 +1424,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.font = `800 20px ${FONT}`;
     ctx.fillStyle = '#ffffff';
     ctx.fillText('VS', W / 2, cardY + cardH / 2);
-    // Primary play action in a gold pill.
+    
     const blink = Math.sin(Date.now() / 300) > -0.2;
     const label = 'Press SPACE or click to play';
     ctx.font = `800 24px ${FONT}`;
@@ -1451,9 +1434,9 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.fill();
     ctx.fillStyle = '#1a1200';
     ctx.fillText(label, W / 2, 419);
-    // V5.3 Ultimate: opaque pill behind the controls line — an attract
-    // player can stand on this line (verified in title/7) and the text
-    // must stay readable, like the difficulty row below it.
+    
+    
+    
     ctx.font = `600 17px ${FONT}`;
     const cw = ctx.measureText('WASD / Arrows move  ·  SHIFT sprint  ·  X pass  ·  hold SPACE to shoot  ·  C tackle').width + 36;
     ctx.fillStyle = 'rgba(8,12,24,0.72)';
@@ -1461,8 +1444,8 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.fill();
     ctx.fillStyle = PALETTE.muted;
     ctx.fillText('WASD / Arrows move  ·  SHIFT sprint  ·  X pass  ·  hold SPACE to shoot  ·  C tackle', W / 2, 470);
-    // V5.3 Ultimate: the Flow Shot explanation as a gold pill — the
-    // signature mechanic reads as a feature, not a footnote line.
+    
+    
     const flowLabel = 'Chain 5 passes, then charge a shot to unleash a FLOW SHOT — gold, faster, harder to save.';
     ctx.font = `700 15px ${FONT}`;
     const fw = ctx.measureText(flowLabel).width + 36;
@@ -1481,8 +1464,8 @@ export function createRenderer(canvas, camMode = 'flat') {
         const d = { rookie: '1 ROOKIE', street: '2 STREET', pro: '3 PRO' }[k];
         return k === (state.difficulty || 'street') ? `[ ${d} ]` : d;
       });
-      // V5.1: opaque pill behind the difficulty row — an attract player
-      // could stand exactly on this line (title/7: a player on "3 PRO").
+      
+      
       ctx.font = `700 16px ${FONT}`;
       const dw = ctx.measureText(labels.join('    ')).width + 36;
       ctx.fillStyle = 'rgba(8,12,24,0.72)';
@@ -1519,7 +1502,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.fillText('Press P or SPACE to resume', W / 2, 386);
   }
 
-  /** One comparison bar: home value vs away value, with the numbers. */
+  
   function drawStatBar(x, y, w, label, homeVal, awayVal) {
     const total = Math.max(1, homeVal + awayVal);
     const homeW = Math.max(4, (homeVal / total) * w);
@@ -1564,7 +1547,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.strokeText(title, W / 2, 200);
     ctx.fillStyle = color;
     ctx.fillText(title, W / 2, 200);
-    // Badges + score.
+    
     drawBadge(W / 2 - 190, 268, 24, TEAMS.home);
     drawBadge(W / 2 + 190, 268, 24, TEAMS.away);
     ctx.font = `800 44px ${FONT}`;
@@ -1573,7 +1556,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.font = `700 16px ${FONT}`;
     ctx.fillStyle = PALETTE.muted;
     ctx.fillText(`${TEAMS.home.name}  vs  ${TEAMS.away.name}`, W / 2, 306);
-    // Match statistics card with comparison bars (actual match stats).
+    
     const s = state.stats;
     const possTotal = Math.max(1, s.home.possession + s.away.possession);
     const possH = Math.round((s.home.possession / possTotal) * 100);
@@ -1613,18 +1596,18 @@ export function createRenderer(canvas, camMode = 'flat') {
   }
 
   return {
-    // Exposed for camera/rendering alignment tests (window.__worldToScreen).
+    
     project: (x, y) => toScreen(x, y),
-    // Snap the camera to a world point (staged screenshots, match start).
+    
     snapCamera(x, y) { focus = clampFocus({ x, y }); lastCamTime = null; },
-    // Pin the zoom for a staged screenshot (null = live hybrid behaviour).
+    
     setZoomOverride(z) { zoomOverride = z; },
     setCamLock(locked) { camLocked = !!locked; },
     toggleCamLock() { camLocked = !camLocked; return camLocked; },
-    // Camera state for tests and the HUD (zoom, target, focus, lock).
+    
     camState() { return { zoom, zoomTarget, focus: { x: focus.x, y: focus.y }, locked: camLocked, override: zoomOverride }; },
-    // Apply the camera transform to an outside context (particles/pops,
-    // which live in world coordinates but are drawn by main.js).
+    
+    
     beginWorld(c) { c.save(); c.translate(W / 2, H / 2); c.scale(zoom, zoom); c.translate(-focus.x, -focus.y); },
     endWorld(c) { c.restore(); },
     cam: camMode,
@@ -1638,23 +1621,23 @@ export function createRenderer(canvas, camMode = 'flat') {
         ctx.translate(-W / 2, -H / 2);
       }
       const time = performance.now() / 1000;
-      // Camera target: the ball in play (and behind the title menu), the
-      // pitch centre on the full-time screen. Live play smooths toward it;
-      // staged frames snap (see snapCamera, called from runShot).
-      // V5.3 Ultimate: at attacking/flow zoom the frame tightens on the
-      // action instead of centring dead space — the target is biased
-      // toward the goal being attacked and lifted 24 px so the shooter's
-      // head, the ball and the feet/shadow all stay in frame at the
-      // bottom edge, and the goalmouth stays visible at the right edge.
-      // V6: the zoom target is computed first (pure) so the framing below can
-      // use this frame's zoom instead of the previous frame's.
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
       zoomTarget = computeZoomTarget(state, screen, ui);
       const attacking = state.ball.x > 940 || state.ball.x < 340;
       const tight = zoomTarget > 1.0;
-      // V6: when tight and attacking, frame the action band — the ball plus
-      // the attacked goalmouth (post tops included) — so the whole goal stays
-      // in cinematic frames (verified: flowrelease/77 had the top post at
-      // screen y -41). If the band cannot fit the view, keep the ball target.
+      
+      
+      
+      
       let targetY = state.ball.y - (state.phase === 'celebrate' ? 12 : tight ? 24 : 0);
       if (tight && attacking && screen !== SCREEN_OVER) {
         const goalTop = cy - PITCH.goalHalf - POST_H;
@@ -1667,7 +1650,7 @@ export function createRenderer(canvas, camMode = 'flat') {
         ? { x: W / 2, y: H / 2 }
         : {
           x: state.ball.x + (tight && attacking ? (state.ball.x > 940 ? 46 : -46) : 0),
-          // V5.3 Ball Polish: celebration lift 12 px — a larger lift cut the scorer's feet.
+          
           y: targetY,
         };
       if (lastCamTime === null) {
@@ -1677,27 +1660,27 @@ export function createRenderer(canvas, camMode = 'flat') {
         const dt = Math.min(0.1, Math.max(0, time - lastCamTime));
         const k = 1 - Math.exp(-dt * 4);
         focus = clampFocus({ x: focus.x + (target.x - focus.x) * k, y: focus.y + (target.y - focus.y) * k });
-        // Zoom eases slower than the focus so a cinematic push-in never
-        // whips. The return is deliberately gentler still (1.5/s vs 2.2/s
-        // in): a slow settle back to the full-pitch view reads as the
-        // camera pulling back, not snapping out.
+        
+        
+        
+        
         const zRate = zoomTarget < zoom ? 1.5 : 2.2;
         const kz = 1 - Math.exp(-dt * zRate);
         zoom += (zoomTarget - zoom) * kz;
         focus = clampFocus(focus);
       }
       lastCamTime = time;
-      // Static background, blitted from the max-zoom cache (screen space
-      // here — the shake translate/rotate above still applies, the camera
-      // scale below does not). At lower zooms the source rect widens to
-      // cover the wider view instead of rescaling the cache per frame.
+      
+      
+      
+      
       ensureBgZoom();
       const srcW = Math.min(bgZoomCanvas.width, (W + 8) * CAM_MAX_ZOOM / zoom);
       const srcH = Math.min(bgZoomCanvas.height, (H + 8) * CAM_MAX_ZOOM / zoom);
       const srcX = Math.max(0, Math.min(bgZoomCanvas.width - srcW, focus.x * CAM_MAX_ZOOM - srcW / 2));
       const srcY = Math.max(0, Math.min(bgZoomCanvas.height - srcH, focus.y * CAM_MAX_ZOOM - srcH / 2));
       ctx.drawImage(bgZoomCanvas, srcX, srcY, srcW, srcH, -4, -4, W + 8, H + 8);
-      // World-space drawing under the camera; HUD stays in screen space.
+      
       ctx.save();
       ctx.translate(W / 2, H / 2);
       ctx.scale(zoom, zoom);
@@ -1706,7 +1689,7 @@ export function createRenderer(canvas, camMode = 'flat') {
       drawCrowd(time, state.crowdExcite);
       drawGoalBack(state, time, ui);
       const controlled = state.players[state.controlledIndex];
-      // An owned ball draws AFTER every player, on top of the carrier's feet.
+      
       const ballOwned = state.ball.owner != null;
       const sorted = [...state.players].sort((a, b) => depthOf(a.x, a.y) - depthOf(b.x, b.y));
       const ballDepth = depthOf(state.ball.x, state.ball.y);
@@ -1721,20 +1704,20 @@ export function createRenderer(canvas, camMode = 'flat') {
       if (!ballDrawn) drawBall(state.ball, time, ui.flowShot, ui.flowReady ? ui.charge : 0);
       drawGoalFront();
       ctx.restore();
-      // Pass-target indicator (V5, follow-cam orientation aid): when the
-      // controlled player has the ball, show where X will send it — a small
-      // chevron above the receiver when on-screen, an edge arrow pointing
-      // toward them when off-screen. Screen space, after the camera restore.
+      
+      
+      
+      
       if (screen === SCREEN_PLAY && ui.passTarget && !ui.charge) {
         const tp = toScreen(ui.passTarget.x, ui.passTarget.y);
         const M = 46;
         const onScreen = tp.x > M && tp.x < W - M && tp.y > M + 60 && tp.y < H - M;
         ctx.fillStyle = 'rgba(34,211,238,0.95)';
         if (onScreen) {
-          // Clear above the head: the head top sits ~(40 + 28*zoom) px
-          // above the feet, so the chevron tip scales with the zoom
-          // (88 px at 1.7x, 68 px at 1.0x) instead of floating far above
-          // the player at full-pitch zoom.
+          
+          
+          
+          
           const tipY = tp.y - (40 + 28 * zoom);
           const baseY = tp.y - (58 + 28 * zoom);
           ctx.beginPath();
@@ -1759,7 +1742,7 @@ export function createRenderer(canvas, camMode = 'flat') {
           ctx.restore();
         }
       }
-      // Shot power bar under the controlled player's feet while charging.
+      
       if (screen === SCREEN_PLAY && ui.charge > 0 && controlled) {
         const cGround = toScreen(controlled.x, controlled.y);
         const barW = 64;
@@ -1773,8 +1756,8 @@ export function createRenderer(canvas, camMode = 'flat') {
         roundRect(ctx, barX, barY, Math.max(0, barW * ui.charge), 6, 3);
         ctx.fill();
         if (ui.flowReady) {
-          // Below the bar: clear of the "YOU" tag, the stamina bar and the
-          // carrier's body.
+          
+          
           ctx.font = `800 12px ${FONT}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -1782,14 +1765,14 @@ export function createRenderer(canvas, camMode = 'flat') {
           ctx.fillText('FLOW SHOT!', cGround.x, barY + 20);
         }
       }
-      // V5.1: no match scoreboard on the title screen — the attract match
-      // behind the menu leaked a live 0-0 score and a running clock above
-      // the KICKOFF! logo, which reads as a bug on a title screen.
+      
+      
+      
       if (screen !== SCREEN_TITLE) drawScoreboard(state, ui, screen);
       if (screen === SCREEN_PLAY) drawHint(state);
-      // V6: the Flow Shot release gets a big event title — the signature
-      // moment reads as an event, not a label. Only while a real Flow Shot
-      // is flying (ui.flowShot is the ball's live flag, never staged).
+      
+      
+      
       if (screen === SCREEN_PLAY && ui.flowShot && state.ball.owner == null) {
         ctx.save();
         ctx.globalAlpha = ui && ui.reduceShake ? 0.95 : 0.92 + Math.sin(time * 10) * 0.08;
