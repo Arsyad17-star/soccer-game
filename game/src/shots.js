@@ -30,7 +30,7 @@ export function stageShot(name, world) {
   // V5.3: each scene also pins the hybrid camera zoom (null = live hybrid
   // behaviour). The hero pins 1.0x full-pitch; Flow/goal pin the 1.7x
   // cinematic; the title and end screens sit at 1.0x.
-  if (name !== 'play' && name !== 'goal' && name !== 'end' && name !== 'flow' && name !== 'flowcharge' && name !== 'flowrelease' && name !== 'hero') {
+  if (name !== 'play' && name !== 'goal' && name !== 'end' && name !== 'flow' && name !== 'flowcharge' && name !== 'flowrelease' && name !== 'hero' && name !== 'heroClose') {
     // Title screen over a live pitch: the AI plays behind the menu.
     simulate(world, START_SECONDS);
     return { screen: SCREEN_TITLE, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0, zoom: 1.0 };
@@ -60,6 +60,30 @@ export function stageShot(name, world) {
       }
     }
     return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0, zoom: 1.0 };
+  }
+
+  if (name === 'heroClose') {
+    // V5.3 Ball Polish: a closer hero candidate — the same attacking-frame
+    // search as 'hero' (duel cluster around the ball, either final third),
+    // pinned at the 1.2x attacking zoom instead of 1.0x, so the war room can
+    // compare a tighter cover against the full-pitch frame. The final set
+    // must still contain at least one authentic full-pitch frame with both
+    // goals; that decision belongs to the war room, not to this scene.
+    let elapsed = 0;
+    const steps = Math.floor(PLAY_SECONDS / STEP);
+    for (let i = 0; i < steps; i += 1) {
+      world.step(STEP, null);
+      elapsed += STEP;
+      const s = world.state;
+      if (elapsed > 8 && s.phase === 'play' && s.ball.owner && s.ball.owner.role !== 'keeper' && (s.ball.x > 940 || s.ball.x < 340) && (s.combo >= 2 || elapsed > 30)) {
+        let near = 0;
+        for (const p of s.players) {
+          if (p !== s.ball.owner && Math.hypot(p.x - s.ball.x, p.y - s.ball.y) < 130) near += 1;
+        }
+        if (near >= 2 || elapsed > 30) break;
+      }
+    }
+    return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0, zoom: 1.2 };
   }
 
   if (name === 'play') {

@@ -598,7 +598,19 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.globalAlpha = 1;
   }
 
-  function drawGoals() {
+  // V5.3 Ball Polish: the goal is a structure, not a line — thicker posts
+  // with a dark edge and gold cap, a net box with real depth (darker outer
+  // half, a bright back edge), and, on a goal, an authentic net deformation:
+  // the scoring side's mesh bulges outward where the ball hit it, decaying
+  // over ~2.2 s of the celebration. The ball is dead in the net for the
+  // whole celebration (world.js finishGoal), so its position is the impact
+  // point and state.phaseTime is 0 at the goal. A brief impact flash and a
+  // restrained shockwave fire at the goalmouth for the first 0.7 s — both
+  // skipped under reduced motion. All of it is visual only: no physics.
+  function drawGoals(state, time, ui) {
+    const celebrating = state && state.phase === 'celebrate';
+    const scoredSide = !celebrating ? 0 : state.lastGoalTeam === 'home' ? 1 : state.lastGoalTeam === 'away' ? -1 : 0;
+    const bulgeAmp = celebrating ? 16 * Math.max(0, 1 - state.phaseTime / 2.2) : 0;
     for (const side of [-1, 1]) {
       const x = side < 0 ? PITCH.left : PITCH.right;
       const netX0 = side < 0 ? x - PITCH.goalDepth : x;
@@ -608,27 +620,97 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.fillStyle = 'rgba(255,255,255,0.10)';
       tracePoly(ctx, [[netX0, cy - PITCH.goalHalf], [netX1, cy - PITCH.goalHalf], [netX1, cy + PITCH.goalHalf], [netX0, cy + PITCH.goalHalf]]);
       ctx.fill();
+      const dg = ctx.createLinearGradient(netX0, 0, netX1, 0);
+      if (side < 0) {
+        dg.addColorStop(0, 'rgba(0,0,0,0.30)');
+        dg.addColorStop(1, 'rgba(0,0,0,0)');
+      } else {
+        dg.addColorStop(0, 'rgba(0,0,0,0)');
+        dg.addColorStop(1, 'rgba(0,0,0,0.30)');
+      }
+      ctx.fillStyle = dg;
+      tracePoly(ctx, [[netX0, cy - PITCH.goalHalf], [netX1, cy - PITCH.goalHalf], [netX1, cy + PITCH.goalHalf], [netX0, cy + PITCH.goalHalf]]);
+      ctx.fill();
+      const isScored = side === scoredSide && bulgeAmp > 0.5;
+      const bulgeDir = side < 0 ? -1 : 1;
+      const ballX = isScored ? state.ball.x : 0;
+      const ballY = isScored ? state.ball.y : 0;
       ctx.strokeStyle = PALETTE.net;
       ctx.lineWidth = 1;
+      // Vertical mesh lines (fixed x, spanning the mouth): on the scored
+      // side each line kinks outward at the ball's height, most at the
+      // back of the net, least at the posts.
       for (let gx = netX0; gx <= netX1; gx += 8) {
         const a = proj(gx, cy - PITCH.goalHalf);
         const b = proj(gx, cy + PITCH.goalHalf);
-        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        if (isScored) {
+          const depthFrac = side < 0 ? (x - gx) / PITCH.goalDepth : (gx - x) / PITCH.goalDepth;
+          const off = bulgeAmp * depthFrac;
+          const kp = proj(gx + bulgeDir * off, ballY);
+          ctx.lineTo(kp.x, kp.y);
+        }
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
       }
+      // Horizontal mesh lines (fixed y, spanning the depth): on the scored
+      // side each line kinks outward at the ball's depth, most near the
+      // ball's height.
       for (let gy = cy - PITCH.goalHalf; gy <= cy + PITCH.goalHalf; gy += 8) {
         const a = proj(netX0, gy);
         const b = proj(netX1, gy);
-        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        if (isScored) {
+          const fall = Math.exp(-(((gy - ballY) / 40) ** 2));
+          const kx = Math.max(netX0, Math.min(netX1, ballX)) + bulgeDir * bulgeAmp * fall;
+          const kp = proj(kx, gy);
+          ctx.lineTo(kp.x, kp.y);
+        }
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
       }
-      // Posts: vertical screen bars at the projected post positions, with a
-      // gold cap on each end — the goal reads as a structure, not a line.
+      // Back edge of the net, drawn brighter so the box reads as a volume.
+      const backX = side < 0 ? netX0 : netX1;
+      const b0 = proj(backX, cy - PITCH.goalHalf);
+      const b1 = proj(backX, cy + PITCH.goalHalf);
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(b0.x, b0.y);
+      ctx.lineTo(b1.x, b1.y);
+      ctx.stroke();
+      // Posts: thick white bars with a dark edge and a gold cap on each
+      // end — the goal reads as a structure, not a line.
       for (const py of [cy - PITCH.goalHalf, cy + PITCH.goalHalf]) {
         const p = proj(x, py);
-        ctx.fillStyle = PALETTE.post;
-        ctx.fillRect(p.x - 3, p.y - 26, 6, 30);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(p.x - 4, p.y - 30, 8, 34);
+        ctx.strokeStyle = 'rgba(15,23,42,0.65)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(p.x - 4, p.y - 30, 8, 34);
         ctx.fillStyle = '#f2c94c';
-        ctx.fillRect(p.x - 3, p.y - 26, 6, 5);
+        ctx.fillRect(p.x - 4, p.y - 30, 8, 6);
       }
+    }
+    // Goal impact: a brief gold-white flash and a restrained shockwave at
+    // the goalmouth, triggered by the actual goal event (celebration clock).
+    if (celebrating && scoredSide !== 0 && state.phaseTime < 0.7 && !(ui && ui.reduceShake)) {
+      const t = state.phaseTime / 0.7;
+      const goalX = scoredSide < 0 ? PITCH.left : PITCH.right;
+      const flash = ctx.createRadialGradient(goalX, cy, 4, goalX, cy, 120);
+      flash.addColorStop(0, `rgba(255,244,200,${(0.5 * (1 - t)).toFixed(2)})`);
+      flash.addColorStop(1, 'rgba(255,244,200,0)');
+      ctx.fillStyle = flash;
+      ctx.beginPath();
+      ctx.arc(goalX, cy, 120, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(242,201,76,${(0.45 * (1 - t)).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(goalX, cy, 30 + state.phaseTime * 280, 0, Math.PI * 2);
+      ctx.stroke();
     }
   }
 
@@ -938,8 +1020,123 @@ export function createRenderer(canvas, camMode = 'flat') {
   // as an event, not a speck. Physics collision radius (BALL.radius = 10)
   // is untouched in config.js.
   const BALL_VISUAL_RADIUS = 15;
-  function drawBall(ball, time, flowShot = false) {
+  // V5.3 Ball Polish: the panel pattern rotates with the actual distance
+  // the ball has travelled, so a rolling ball reads as rolling. A teleport
+  // (kickoff, reset, giveBall) must not spin it — hence the 200 px guard.
+  let ballRoll = 0;
+  let ballLastX = null;
+  let ballLastY = null;
+  /** Regular-polygon path centred on (cx, cy), first vertex at angle rot. */
+  function polyPath(c, cx, cy, r, n, rot) {
+    c.beginPath();
+    for (let i = 0; i < n; i += 1) {
+      const a = rot + (i / n) * Math.PI * 2 - Math.PI / 2;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      if (i === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    }
+    c.closePath();
+  }
+  // V5.3 Ball Polish — the panel renderer behind drawBall (prototype gate:
+  // design A classic premium for the normal ball, design C gold treatment
+  // for the Flow Shot ball; design B rejected — black-dominant at gameplay
+  // scale). A truncated-icosahedron suggestion in 2D: central pentagon,
+  // five surrounding hexagons, five rim patches, seams radiating from the
+  // pentagon vertices, spherical shading and a specular highlight, all
+  // clipped to the ball disc and rotated by `rot` (the roll angle).
+  // Flow Shot: metallic gold panels, dark contrast patches, energy flowing
+  // along the seams (animated dash offset), gold seam glow.
+  function drawBallPanels(br, rot, flowShot, time) {
+    const base = ctx.createRadialGradient(-br * 0.35, -br * 0.4, br * 0.1, 0, 0, br * 1.05);
+    if (flowShot) {
+      base.addColorStop(0, '#ffe98a');
+      base.addColorStop(0.6, '#f2c94c');
+      base.addColorStop(1, '#a67c00');
+    } else {
+      base.addColorStop(0, '#ffffff');
+      base.addColorStop(0.65, '#eef1f4');
+      base.addColorStop(1, '#c3ccd6');
+    }
+    ctx.fillStyle = base;
+    ctx.beginPath();
+    ctx.arc(0, 0, br, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, br, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.rotate(rot);
+    const pr = br * 0.38;
+    const hr = br * 0.34;
+    const hd = br * 0.74;
+    const seamW = Math.max(0.8, br * 0.03);
+    const seamCol = flowShot ? 'rgba(120,85,10,0.9)' : 'rgba(21,24,31,0.85)';
+    const patchCol = flowShot ? '#241a05' : '#15181f';
+    for (let k = 0; k < 5; k += 1) {
+      const a = (k / 5) * Math.PI * 2 - Math.PI / 2;
+      polyPath(ctx, Math.cos(a) * hd, Math.sin(a) * hd, hr, 6, a + Math.PI / 6);
+      ctx.fillStyle = flowShot ? '#e9c766' : '#f4f6f8';
+      ctx.fill();
+      ctx.strokeStyle = seamCol;
+      ctx.lineWidth = seamW;
+      ctx.stroke();
+    }
+    for (let k = 0; k < 5; k += 1) {
+      const a = ((k + 0.5) / 5) * Math.PI * 2 - Math.PI / 2;
+      polyPath(ctx, Math.cos(a) * br * 0.94, Math.sin(a) * br * 0.94, br * 0.2, 5, a);
+      ctx.fillStyle = patchCol;
+      ctx.fill();
+    }
+    polyPath(ctx, 0, 0, pr, 5, 0);
+    ctx.fillStyle = patchCol;
+    ctx.fill();
+    ctx.strokeStyle = flowShot ? '#c9a227' : '#000000';
+    ctx.lineWidth = seamW;
+    ctx.stroke();
+    ctx.strokeStyle = seamCol;
+    ctx.lineWidth = seamW;
+    for (let k = 0; k < 5; k += 1) {
+      const a = (k / 5) * Math.PI * 2 - Math.PI / 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * pr * 0.98, Math.sin(a) * pr * 0.98);
+      ctx.lineTo(Math.cos(a) * br, Math.sin(a) * br);
+      ctx.stroke();
+    }
+    if (flowShot) {
+      ctx.strokeStyle = 'rgba(255,236,160,0.95)';
+      ctx.lineWidth = Math.max(1, br * 0.045);
+      ctx.setLineDash([br * 0.22, br * 0.16]);
+      ctx.lineDashOffset = -time * br * 2.2;
+      for (let k = 0; k < 5; k += 1) {
+        const a = (k / 5) * Math.PI * 2 - Math.PI / 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * pr * 0.98, Math.sin(a) * pr * 0.98);
+        ctx.lineTo(Math.cos(a) * br, Math.sin(a) * br);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+    const shade = ctx.createRadialGradient(-br * 0.4, -br * 0.45, br * 0.2, br * 0.25, br * 0.3, br * 1.15);
+    shade.addColorStop(0, 'rgba(255,255,255,0.10)');
+    shade.addColorStop(0.55, 'rgba(0,0,0,0)');
+    shade.addColorStop(1, `rgba(0,0,0,${flowShot ? 0.22 : 0.28})`);
+    ctx.fillStyle = shade;
+    ctx.fillRect(-br, -br, br * 2, br * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.ellipse(-br * 0.34, -br * 0.42, br * 0.3, br * 0.18, -0.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  function drawBall(ball, time, flowShot = false, flowCharge = 0) {
     const br = flowShot ? 17 : BALL_VISUAL_RADIUS;
+    if (ballLastX !== null) {
+      const travelled = Math.hypot(ball.x - ballLastX, ball.y - ballLastY);
+      if (travelled < 200) ballRoll += travelled / br;
+    }
+    ballLastX = ball.x;
+    ballLastY = ball.y;
     const g = proj(ball.x, ball.y);
     const bx = g.x;
     const by = g.y;
@@ -957,37 +1154,59 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.beginPath();
     ctx.arc(bx, drawY - heightPx, 34, 0, Math.PI * 2);
     ctx.fill();
-    // Motion trail when the ball travels fast — gold for a Flow Shot.
-    // Each trail point is projected individually (a single offset would be
-    // wrong in iso, where the projection is not a pure translation).
+    // V5.3 Ball Polish: anticipation pulse while a Flow Shot is charging —
+    // a gold ring that tightens and brightens with the charge, so the
+    // normal -> energised transition reads before the ball ever leaves the
+    // foot. flowCharge is the live charge (0..1) and only non-zero while
+    // the Flow meter is armed.
+    if (flowCharge > 0 && ball.owner != null) {
+      const pulseR = br + 5 + flowCharge * 9 + Math.sin(time * 12) * 2.5;
+      ctx.strokeStyle = `rgba(242,201,76,${(0.35 + 0.45 * flowCharge).toFixed(2)})`;
+      ctx.lineWidth = 2 + flowCharge * 1.5;
+      ctx.beginPath();
+      ctx.arc(bx, drawY - heightPx, pulseR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // Motion trail when the ball travels fast — a velocity-dependent ribbon
+    // through the actual trail points (never a fabricated trajectory):
+    // a wide fading outer ribbon plus a bright core, so normal, charged
+    // and Flow Shots are distinguishable at a glance — white for normal,
+    // gold for Flow. Secondary sparks flicker off the ribbon; their
+    // positions are a deterministic function of the trail index and time,
+    // so the frame stays reproducible.
     const speed = Math.hypot(ball.vx, ball.vy);
-    if (speed > 260) {
-      // V5 (prototype B): a Flow Shot draws a continuous thick gold comet
-      // tail through its trail points, so the signature shot reads as a
-      // streak across the frame — not just a small gold ball. Normal shots
-      // keep the dotted trail.
-      if (flowShot && ball.trail.length > 2) {
-        ctx.lineCap = 'round';
-        for (let i = 1; i < ball.trail.length; i += 1) {
-          const a = proj(ball.trail[i - 1].x, ball.trail[i - 1].y);
-          const b = proj(ball.trail[i].x, ball.trail[i].y);
-          const f = i / ball.trail.length;
-          ctx.strokeStyle = `rgba(242,201,76,${(0.15 + 0.65 * f).toFixed(2)})`;
-          ctx.lineWidth = 2 + 5 * f;
-          ctx.beginPath();
-          ctx.moveTo(a.x, a.y - heightPx * ((i - 1) / ball.trail.length));
-          ctx.lineTo(b.x, b.y - heightPx * f);
-          ctx.stroke();
-        }
-      } else {
-        for (let i = 0; i < ball.trail.length; i += 1) {
-          const tp = proj(ball.trail[i].x, ball.trail[i].y);
-          const alpha = (i / ball.trail.length) * (flowShot ? 0.6 : 0.35);
-          ctx.fillStyle = flowShot ? `rgba(242,201,76,${alpha})` : `rgba(255,255,255,${alpha})`;
-          ctx.beginPath();
-          ctx.arc(tp.x, tp.y - heightPx * (i / ball.trail.length), br * (flowShot ? 0.8 : 0.6), 0, Math.PI * 2);
-          ctx.fill();
-        }
+    if (speed > 260 && ball.trail.length > 2) {
+      ctx.lineCap = 'round';
+      for (let i = 1; i < ball.trail.length; i += 1) {
+        const f = i / ball.trail.length;
+        const a = proj(ball.trail[i - 1].x, ball.trail[i - 1].y);
+        const b = proj(ball.trail[i].x, ball.trail[i].y);
+        const ay = a.y - heightPx * ((i - 1) / ball.trail.length);
+        const by = b.y - heightPx * f;
+        ctx.strokeStyle = flowShot
+          ? `rgba(242,201,76,${(0.10 + 0.50 * f).toFixed(2)})`
+          : `rgba(255,255,255,${(0.08 + 0.30 * f).toFixed(2)})`;
+        ctx.lineWidth = 1.5 + 5.5 * f;
+        ctx.beginPath();
+        ctx.moveTo(a.x, ay);
+        ctx.lineTo(b.x, by);
+        ctx.stroke();
+        ctx.strokeStyle = flowShot
+          ? `rgba(255,236,160,${(0.25 + 0.60 * f).toFixed(2)})`
+          : `rgba(255,255,255,${(0.20 + 0.50 * f).toFixed(2)})`;
+        ctx.lineWidth = 1 + 1.5 * f;
+        ctx.beginPath();
+        ctx.moveTo(a.x, ay);
+        ctx.lineTo(b.x, by);
+        ctx.stroke();
+      }
+      for (let i = 2; i < ball.trail.length; i += 4) {
+        const tp = proj(ball.trail[i].x, ball.trail[i].y);
+        const off = Math.sin(time * 18 + i * 2.4) * 5;
+        ctx.fillStyle = flowShot ? 'rgba(255,214,90,0.9)' : 'rgba(255,255,255,0.7)';
+        ctx.beginPath();
+        ctx.arc(tp.x + off, tp.y - heightPx * (i / ball.trail.length) + ((i * 37) % 7) - 3, 1.6, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
     // V5.3 Ultimate: a Flow Shot reads as a release, not a still — three
@@ -1015,32 +1234,55 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.beginPath();
       ctx.arc(bx, drawY - heightPx, ringR, 0, Math.PI * 2);
       ctx.stroke();
+      // V5.3 Ball Polish: two restrained electrical arcs flicker off the
+      // ball — short zigzag polylines whose angles are a deterministic
+      // function of time, so the frame stays reproducible. Gold, never a
+      // fireball: the ball keeps its panel geometry underneath.
+      for (let s = 0; s < 2; s += 1) {
+        const a0 = time * 3 + s * Math.PI + (s === 0 ? -0.5 : 0.8);
+        const a1 = a0 + (Math.sin(time * 13 + s * 7) * 0.5);
+        const a2 = a0 + (Math.sin(time * 17 + s * 3) * 0.9);
+        const cx0 = bx + Math.cos(a0) * br * 0.95;
+        const cy0 = drawY - heightPx + Math.sin(a0) * br * 0.95;
+        const cx1 = bx + Math.cos(a1) * br * 1.5;
+        const cy1 = drawY - heightPx + Math.sin(a1) * br * 1.5;
+        const cx2 = bx + Math.cos(a2) * br * 1.95;
+        const cy2 = drawY - heightPx + Math.sin(a2) * br * 1.95;
+        ctx.strokeStyle = 'rgba(255,233,168,0.65)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx0, cy0);
+        ctx.lineTo(cx1, cy1);
+        ctx.lineTo(cx2, cy2);
+        ctx.stroke();
+      }
+      // Rotating energy rings (design C): two gold arcs orbiting the ball.
+      ctx.strokeStyle = 'rgba(242,201,76,0.5)';
+      ctx.lineWidth = Math.max(1.2, br * 0.06);
+      ctx.beginPath();
+      ctx.arc(bx, drawY - heightPx, br * 1.35, time * 2, time * 2 + Math.PI * 1.2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(bx, drawY - heightPx, br * 1.35, time * 2 + Math.PI, time * 2 + Math.PI * 2.1);
+      ctx.stroke();
     }
+    // The ball body: the procedural panel renderer (design A / Flow gold),
+    // rotated by the roll angle. At high speed the ball stretches along its
+    // velocity — motion blur as a shape, not a smear — capped so the panels
+    // stay readable. A falling ball keeps its squash.
     const squash = ball.z > 0 && ball.vz < 0 ? 0.85 : 1;
+    const stretch = speed > 380 ? Math.min(0.3, (speed - 380) / 3000) : 0;
+    const velAng = speed > 380 ? Math.atan2(ball.vy, ball.vx) : 0;
     ctx.save();
     ctx.translate(bx, drawY - heightPx);
-    ctx.scale(1 / Math.sqrt(squash), squash);
-    // High-contrast outer ring first, so the ball never blends into a line.
+    if (stretch > 0) ctx.rotate(velAng);
+    ctx.scale((1 + stretch) / Math.sqrt(squash), squash * (1 - stretch * 0.5));
+    drawBallPanels(br, ballRoll, flowShot, time);
+    // High-contrast outer ring, so the ball never blends into a line.
     ctx.strokeStyle = flowShot ? 'rgba(242,201,76,1)' : 'rgba(255,255,255,0.95)';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(0, 0, br + 1, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = flowShot ? PALETTE.gold : PALETTE.ball;
-    ctx.beginPath();
-    ctx.arc(0, 0, br, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = PALETTE.ballPatch;
-    ctx.beginPath();
-    ctx.arc(-3, -3, 4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(5, 4, 2.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = flowShot ? 'rgba(242,201,76,0.9)' : 'rgba(31,41,55,0.6)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, br - 1, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
@@ -1463,7 +1705,14 @@ export function createRenderer(canvas, camMode = 'flat') {
         ? { x: W / 2, y: H / 2 }
         : {
           x: state.ball.x + (tight && attacking ? (state.ball.x > 940 ? 46 : -46) : 0),
-          y: state.ball.y - (tight ? 24 : 0),
+          // V5.3 Ball Polish: during a goal celebration the lift is SMALLER
+          // (12 px) than the attacking lift (24 px) — the celebrating scorer
+          // jogs back below the ball, and a large lift pushed the controlled
+          // player's feet off the bottom edge (verified in goal/21: feet cut
+          // by the hint bar at 24 px and at 36 px alike). At 12 px the ball
+          // still sits well clear of the GOAL! banner while the scorer's
+          // feet come back into frame.
+          y: state.ball.y - (state.phase === 'celebrate' ? 12 : tight ? 24 : 0),
         };
       zoomTarget = computeZoomTarget(state, screen, ui);
       if (lastCamTime === null) {
@@ -1500,7 +1749,7 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.translate(-focus.x, -focus.y);
       drawPitch(time);
       drawCrowd(time, state.crowdExcite);
-      drawGoals();
+      drawGoals(state, time, ui);
       const controlled = state.players[state.controlledIndex];
       // V5.3 Ultimate: an owned ball is drawn AFTER every player, on top
       // of the carrier's feet — the old depth order let the carrier's body
@@ -1511,12 +1760,12 @@ export function createRenderer(canvas, camMode = 'flat') {
       let ballDrawn = false;
       for (const p of sorted) {
         if (!ballOwned && !ballDrawn && ballDepth < depthOf(p.x, p.y)) {
-          drawBall(state.ball, time, ui.flowShot);
+          drawBall(state.ball, time, ui.flowShot, ui.flowReady ? ui.charge : 0);
           ballDrawn = true;
         }
         drawPlayer(p, screen === SCREEN_PLAY && p === controlled, time, state, ui);
       }
-      if (!ballDrawn) drawBall(state.ball, time, ui.flowShot);
+      if (!ballDrawn) drawBall(state.ball, time, ui.flowShot, ui.flowReady ? ui.charge : 0);
       ctx.restore();
       // Pass-target indicator (V5, follow-cam orientation aid): when the
       // controlled player has the ball, show where X will send it — a small
