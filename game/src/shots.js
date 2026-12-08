@@ -30,7 +30,7 @@ export function stageShot(name, world) {
   // V5.3: each scene also pins the hybrid camera zoom (null = live hybrid
   // behaviour). The hero pins 1.0x full-pitch; Flow/goal pin the 1.7x
   // cinematic; the title and end screens sit at 1.0x.
-  if (name !== 'play' && name !== 'goal' && name !== 'end' && name !== 'flow' && name !== 'flowcharge' && name !== 'hero') {
+  if (name !== 'play' && name !== 'goal' && name !== 'end' && name !== 'flow' && name !== 'flowcharge' && name !== 'flowrelease' && name !== 'hero') {
     // Title screen over a live pitch: the AI plays behind the menu.
     simulate(world, START_SECONDS);
     return { screen: SCREEN_TITLE, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0, zoom: 1.0 };
@@ -40,13 +40,24 @@ export function stageShot(name, world) {
     // V5.3: the hero frame is an attacking frame like 'play', but pinned
     // at 1.0x so both goals, the stadium and the full pitch are in frame —
     // the tactical overview V5.2 sacrificed.
+    // V5.3 Ultimate: the cover must also survive a 320 px thumbnail —
+    // prefer a frame where the ball has a duel cluster around it (a
+    // teammate and an opponent within 130 px), so the action reads as a
+    // contest, not a lone dot on empty grass. After 30 s any attacking
+    // frame is accepted.
     let elapsed = 0;
     const steps = Math.floor(PLAY_SECONDS / STEP);
     for (let i = 0; i < steps; i += 1) {
       world.step(STEP, null);
       elapsed += STEP;
       const s = world.state;
-      if (elapsed > 8 && s.phase === 'play' && s.ball.owner && s.ball.owner.role !== 'keeper' && (s.ball.x > 940 || s.ball.x < 340) && (s.combo >= 2 || elapsed > 30)) break;
+      if (elapsed > 8 && s.phase === 'play' && s.ball.owner && s.ball.owner.role !== 'keeper' && (s.ball.x > 940 || s.ball.x < 340) && (s.combo >= 2 || elapsed > 30)) {
+        let near = 0;
+        for (const p of s.players) {
+          if (p !== s.ball.owner && Math.hypot(p.x - s.ball.x, p.y - s.ball.y) < 130) near += 1;
+        }
+        if (near >= 2 || elapsed > 30) break;
+      }
     }
     return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0, zoom: 1.0 };
   }
@@ -146,6 +157,67 @@ export function stageShot(name, world) {
     return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0, zoom: 1.7 };
   }
 
+  if (name === 'flowrelease') {
+    // V5.3 Ultimate: the RELEASE frame — a scripted-human (user-controlled)
+    // Flow Shot, frozen ~4 steps into flight: gold ball + comet trail +
+    // speed streaks, shooter in follow-through, keeper reacting.
+    // Two lessons from verification: (a) a stationary carrier is pressed
+    // and the shot is smothered in the release step itself, so the carrier
+    // dribbles toward goal while charging; (b) a long separation wait lets
+    // a steal reset the Skill Chain mid-charge (combo 5 -> 0 measured),
+    // so the shot is released immediately after the charge, with no wait.
+    // If no scripted release survives in the match budget, fall back to
+    // the proven AI Flow Shot flight capture (the 'flow' scene) after a
+    // reset, so the scene always returns a real release/flight frame.
+    const hold = { move: { x: 0, y: 0 }, sprint: false, pass: false, tackle: false, shootPress: false, shootRelease: false };
+    const drive = { ...hold, move: { x: 1, y: 0 } };
+    let released = false;
+    const budget = Math.floor(300 / STEP);
+    for (let i = 0; i < budget && !released; i += 1) {
+      const s = world.state;
+      if (s.combo >= COMBO.flowAt && s.ball.owner && s.ball.owner.side === 'home' && s.phase === 'play') {
+        world.step(STEP, hold);
+        if (world.state.players[world.state.controlledIndex] === world.state.ball.owner) {
+          world.step(STEP, { ...drive, shootPress: true });
+          for (let j = 0; j < 27; j += 1) {
+            world.step(STEP, drive);
+            if (!world.state.shotCharging) break;
+          }
+          if (world.state.shotCharging && world.state.shotCharge > 0.45) {
+            world.step(STEP, { ...drive, shootRelease: true });
+            for (let j = 0; j < 4; j += 1) world.step(STEP, drive);
+            if (world.state.ball.flowShot && !world.state.ball.owner) released = true;
+          }
+        }
+      } else {
+        world.step(STEP, null);
+      }
+    }
+    if (released) {
+      return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0, zoom: 1.7 };
+    }
+    // Fallback: the AI Flow Shot flight capture (proven 'flow' scene).
+    world.reset();
+    const steps = Math.floor(MAX_SIM_SECONDS / STEP);
+    let flying = false;
+    for (let i = 0; i < steps; i += 1) {
+      world.step(STEP, null);
+      const b = world.state.ball;
+      if (!flying && b.flowShot && !b.owner && Math.hypot(b.vx, b.vy) > 500) flying = true;
+      if (flying) {
+        for (let j = 0; j < 6; j += 1) {
+          const ev2 = world.step(STEP, null);
+          if (ev2 & (EVENT_GOAL_HOME | EVENT_GOAL_AWAY)) break;
+        }
+        break;
+      }
+    }
+    if (!flying) {
+      return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0, zoom: null };
+    }
+    return { screen: SCREEN_PLAY, best: { wins: 0, mostGoals: 0 }, banner: null, celebration: 0, zoom: 1.7 };
+  }
+
   if (name === 'goal') {
     // Play until the home team scores, then freeze 1.1 s into the
     // celebration — the war room prefers an authentic player-team goal.
@@ -165,12 +237,16 @@ export function stageShot(name, world) {
     }
     simulate(world, 1.1);
     const team = scored & EVENT_GOAL_HOME ? 'home' : 'away';
+    // V5.3 Ultimate: the goal frame is wider (1.5x) than the Flow Shot
+    // release frame (1.7x) — a celebration needs the scorer, teammates
+    // and the goal in one frame, while the Flow Shot is a tight shot on
+    // the shooter, the trail and the keeper.
     return {
       screen: SCREEN_PLAY,
       best: { wins: 0, mostGoals: 0 },
       banner: { text: 'GOAL!', sub: team === 'home' ? `${TEAMS.home.name} scores!` : `${TEAMS.away.name} scores!`, color: '#f2c94c', t: 0.6, max: 10 },
       celebration: 1.1,
-      zoom: 1.7,
+      zoom: 1.5,
     };
   }
 

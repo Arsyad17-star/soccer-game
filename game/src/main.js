@@ -142,13 +142,15 @@ function runShot(name) {
     passTarget: world.passTarget(),
   };
   // The goal scene wants its confetti and shake in the frame, as in real play.
-  // V2: three bursts across the pitch, matching the live goal celebration.
+  // V5.3 Ultimate: five bursts, dense at the goalmouth, matching the live goal celebration.
   if (scene.celebration > 0) {
     const goalX = world.state.lastGoalTeam === 'home' ? 1210 : 70;
     const colors = ['#f2c94c', '#ffffff', '#4ade80', '#ff2e88', '#22d3ee'];
-    feel.burst(goalX, 360, 120, { colors, speed: 520, up: 320, life: 1.8 });
-    feel.burst(640, 200, 70, { colors, speed: 380, up: 240, life: 1.5 });
-    feel.burst(640, 520, 70, { colors, speed: 380, up: 240, life: 1.5 });
+    feel.burst(goalX, 360, 200, { colors, speed: 520, up: 320, life: 1.8 });
+    feel.burst(goalX, 240, 90, { colors, speed: 460, up: 300, life: 1.7 });
+    feel.burst(goalX, 480, 90, { colors, speed: 460, up: 300, life: 1.7 });
+    feel.burst(640, 200, 80, { colors, speed: 380, up: 240, life: 1.5 });
+    feel.burst(640, 520, 80, { colors, speed: 380, up: 240, life: 1.5 });
     feel.addTrauma(0.55);
   }
   let painted = 0;
@@ -215,12 +217,14 @@ function runGame() {
   }
 
   function goalBurst(x) {
-    // V2: a goal fills the frame — three bursts across the pitch, not one
+    // V5.3 Ultimate: a goal fills the frame — five bursts, dense at the goalmouth, not one
     // small cluster at the goalmouth.
     const colors = ['#f2c94c', '#ffffff', '#4ade80', '#ff2e88', '#22d3ee'];
-    feel.burst(x, 360, 120, { colors, speed: 520, up: 320, life: 1.8 });
-    feel.burst(640, 200, 70, { colors, speed: 380, up: 240, life: 1.5 });
-    feel.burst(640, 520, 70, { colors, speed: 380, up: 240, life: 1.5 });
+    feel.burst(x, 360, 200, { colors, speed: 520, up: 320, life: 1.8 });
+    feel.burst(x, 240, 90, { colors, speed: 460, up: 300, life: 1.7 });
+    feel.burst(x, 480, 90, { colors, speed: 460, up: 300, life: 1.7 });
+    feel.burst(640, 200, 80, { colors, speed: 380, up: 240, life: 1.5 });
+    feel.burst(640, 520, 80, { colors, speed: 380, up: 240, life: 1.5 });
   }
 
   function handleWorldEvents(events) {

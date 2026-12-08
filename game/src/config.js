@@ -79,7 +79,7 @@ export const TEAMS = {
 /** Original stylised character looks: one skin tone and hair style per
  *  squad number, so each player reads as a person at gameplay scale. */
 export const SKINS = ['#c98a5a', '#8a5a34', '#f0c8a0', '#5a3a22'];
-export const HAIRS = ['afro', 'short', 'headband', 'cap'];
+export const HAIRS = ['afro', 'short', 'headband', 'cap', 'mohawk', 'bun'];
 
 /** Difficulty presets, chosen on the title screen (1/2/3). */
 export const DIFFICULTY = {
