@@ -52,16 +52,8 @@ const CAMS = {
   },
 };
 
-// V5.3 — hybrid camera. V5.2 held a fixed 1.7x follow-cam: characters read
-// well, but the tactical overview and stadium identity were lost (both
-// reviewers: V5 not demonstrably better than V3). The camera now varies:
-// 1.0x full-pitch overview in normal play, a subtle 1.2x in the attacking
-// third, and a cinematic 1.7x for Flow Shots and goal celebrations, easing
-// back to 1.0x after. The simulation is untouched: world coordinates are
-// identical; only the world-to-screen mapping changes. HUD, menus and
-// overlays stay in screen space. Staged screenshots snap the camera to the
-// ball (deterministic); live play smooths toward it. Reduced motion (R)
-// locks the camera at 1.0x; V toggles a locked 1.0x overview.
+// V5.3 — hybrid camera: 1.0x overview, 1.2x attacking third, 1.7x Flow Shot /
+// celebration. Simulation untouched; only the world-to-screen mapping changes.
 const CAM_MAX_ZOOM = 1.7;
 const CAM_ATTACK_ZOOM = 1.2;
 const CAM_FOCUS = { x: 640, y: 360 };
@@ -598,18 +590,19 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.globalAlpha = 1;
   }
 
-  // V5.3 Ball Polish: goal as structure — thick posts, net depth, net bulge on
-  // the scoring side (decays ~2.2 s; ball dead in net, phaseTime 0 at goal).
+  // Goal as structure: thick posts, net depth, bulge on the scoring side.
   function drawGoals(state, time, ui) {
     const celebrating = state && state.phase === 'celebrate';
     const scoredSide = !celebrating ? 0 : state.lastGoalTeam === 'home' ? 1 : state.lastGoalTeam === 'away' ? -1 : 0;
-    const bulgeAmp = celebrating ? 16 * Math.max(0, 1 - state.phaseTime / 2.2) : 0;
+    const bulgeAmp = celebrating ? 20 * Math.max(0, 1 - state.phaseTime / 2.2) : 0;
     for (const side of [-1, 1]) {
       const x = side < 0 ? PITCH.left : PITCH.right;
       const netX0 = side < 0 ? x - PITCH.goalDepth : x;
       const netX1 = side < 0 ? x : x + PITCH.goalDepth;
-      // Net box: projected quad with a grid, giving the goal real depth in
-      // every camera mode (the net recedes behind the goal line).
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.beginPath();
+      ctx.ellipse((netX0 + netX1) / 2, cy, PITCH.goalDepth / 2 + 10, PITCH.goalHalf + 6, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.10)';
       tracePoly(ctx, [[netX0, cy - PITCH.goalHalf], [netX1, cy - PITCH.goalHalf], [netX1, cy + PITCH.goalHalf], [netX0, cy + PITCH.goalHalf]]);
       ctx.fill();
@@ -628,9 +621,9 @@ export function createRenderer(canvas, camMode = 'flat') {
       const bulgeDir = side < 0 ? -1 : 1;
       const ballX = isScored ? state.ball.x : 0;
       const ballY = isScored ? state.ball.y : 0;
-      ctx.strokeStyle = PALETTE.net;
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.lineWidth = 1;
-      for (let gx = netX0; gx <= netX1; gx += 8) {
+      for (let gx = netX0; gx <= netX1; gx += 12) {
         const a = proj(gx, cy - PITCH.goalHalf);
         const b = proj(gx, cy + PITCH.goalHalf);
         ctx.beginPath();
@@ -644,7 +637,7 @@ export function createRenderer(canvas, camMode = 'flat') {
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
       }
-      for (let gy = cy - PITCH.goalHalf; gy <= cy + PITCH.goalHalf; gy += 8) {
+      for (let gy = cy - PITCH.goalHalf; gy <= cy + PITCH.goalHalf; gy += 12) {
         const a = proj(netX0, gy);
         const b = proj(netX1, gy);
         ctx.beginPath();
@@ -659,6 +652,17 @@ export function createRenderer(canvas, camMode = 'flat') {
         ctx.stroke();
       }
       const backX = side < 0 ? netX0 : netX1;
+      const bg = ctx.createLinearGradient(0, cy - PITCH.goalHalf, 0, cy + PITCH.goalHalf);
+      bg.addColorStop(0, 'rgba(0,0,0,0)');
+      bg.addColorStop(0.5, 'rgba(0,0,0,0.18)');
+      bg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = bg;
+      ctx.fillRect(backX - 3, cy - PITCH.goalHalf, 6, PITCH.goalHalf * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      tracePoly(ctx, [[x, cy - PITCH.goalHalf], [backX, cy - PITCH.goalHalf], [x, cy - PITCH.goalHalf + 18]]);
+      ctx.fill();
+      tracePoly(ctx, [[x, cy + PITCH.goalHalf], [backX, cy + PITCH.goalHalf], [x, cy + PITCH.goalHalf - 18]]);
+      ctx.fill();
       const b0 = proj(backX, cy - PITCH.goalHalf);
       const b1 = proj(backX, cy + PITCH.goalHalf);
       ctx.strokeStyle = 'rgba(255,255,255,0.55)';
@@ -670,13 +674,21 @@ export function createRenderer(canvas, camMode = 'flat') {
       for (const py of [cy - PITCH.goalHalf, cy + PITCH.goalHalf]) {
         const p = proj(x, py);
         ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(p.x - 4, p.y - 30, 8, 34);
+        ctx.fillRect(p.x - 6, p.y - 34, 12, 40);
         ctx.strokeStyle = 'rgba(15,23,42,0.65)';
         ctx.lineWidth = 1;
-        ctx.strokeRect(p.x - 4, p.y - 30, 8, 34);
+        ctx.strokeRect(p.x - 6, p.y - 34, 12, 40);
         ctx.fillStyle = '#f2c94c';
-        ctx.fillRect(p.x - 4, p.y - 30, 8, 6);
+        ctx.fillRect(p.x - 6, p.y - 34, 12, 8);
       }
+      const g0 = proj(x, cy - PITCH.goalHalf);
+      const g1 = proj(x, cy + PITCH.goalHalf);
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(g0.x, g0.y);
+      ctx.lineTo(g1.x, g1.y);
+      ctx.stroke();
     }
     if (celebrating && scoredSide !== 0 && state.phaseTime < 0.7 && !(ui && ui.reduceShake)) {
       const t = state.phaseTime / 0.7;
@@ -991,16 +1003,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.restore();
   }
 
-  // V4 (B5 ball readability): the VISUAL ball radius (13) is separate from
-  // the physics collision radius (BALL.radius = 10, untouched in config.js).
-  // A thicker white outline, a stronger shadow and a motion halo make the
-  // ball trackable at a glance — and clearly larger than the 3 px penalty
-  // spot, which was the same size and colour as the old ball.
-  // V5.3 Ultimate: the VISUAL ball radius is 15 (was 13) — at the 1.0x
-  // full-pitch cover the old ball was a white dot in a 320 px thumbnail;
-  // a Flow Shot ball draws larger still (17) so the signature shot reads
-  // as an event, not a speck. Physics collision radius (BALL.radius = 10)
-  // is untouched in config.js.
+  // Visual ball radius 15 (17 Flow) is separate from physics (BALL.radius = 10).
   const BALL_VISUAL_RADIUS = 15;
   // V5.3 Ball Polish: panels rotate with distance travelled (teleports excluded).
   let ballRoll = 0;
@@ -1043,13 +1046,13 @@ export function createRenderer(canvas, camMode = 'flat') {
     const pr = br * 0.38;
     const hr = br * 0.34;
     const hd = br * 0.74;
-    const seamW = Math.max(0.8, br * 0.03);
+    const seamW = Math.max(0.8, br * 0.035);
     const seamCol = flowShot ? 'rgba(120,85,10,0.9)' : 'rgba(21,24,31,0.85)';
     const patchCol = flowShot ? '#241a05' : '#15181f';
     for (let k = 0; k < 5; k += 1) {
       const a = (k / 5) * Math.PI * 2 - Math.PI / 2;
       polyPath(ctx, Math.cos(a) * hd, Math.sin(a) * hd, hr, 6, a + Math.PI / 6);
-      ctx.fillStyle = flowShot ? '#e9c766' : '#f4f6f8';
+      ctx.fillStyle = flowShot ? '#d9b84a' : '#e8edf1';
       ctx.fill();
       ctx.strokeStyle = seamCol;
       ctx.lineWidth = seamW;
@@ -1064,7 +1067,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     polyPath(ctx, 0, 0, pr, 5, 0);
     ctx.fillStyle = patchCol;
     ctx.fill();
-    ctx.strokeStyle = flowShot ? '#c9a227' : '#000000';
+    ctx.strokeStyle = flowShot ? '#ffe98a' : '#000000';
     ctx.lineWidth = seamW;
     ctx.stroke();
     ctx.strokeStyle = seamCol;
@@ -1093,12 +1096,12 @@ export function createRenderer(canvas, camMode = 'flat') {
     const shade = ctx.createRadialGradient(-br * 0.4, -br * 0.45, br * 0.2, br * 0.25, br * 0.3, br * 1.15);
     shade.addColorStop(0, 'rgba(255,255,255,0.10)');
     shade.addColorStop(0.55, 'rgba(0,0,0,0)');
-    shade.addColorStop(1, `rgba(0,0,0,${flowShot ? 0.22 : 0.28})`);
+    shade.addColorStop(1, `rgba(0,0,0,${flowShot ? 0.22 : 0.36})`);
     ctx.fillStyle = shade;
     ctx.fillRect(-br, -br, br * 2, br * 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
     ctx.beginPath();
-    ctx.ellipse(-br * 0.34, -br * 0.42, br * 0.3, br * 0.18, -0.6, 0, Math.PI * 2);
+    ctx.ellipse(-br * 0.34, -br * 0.42, br * 0.24, br * 0.14, -0.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -1119,9 +1122,9 @@ export function createRenderer(canvas, camMode = 'flat') {
     // stays at the true ground point; physics is untouched.
     const drawY = by + (ball.owner != null ? 8 : 0);
     const heightPx = ball.z * 0.55;
-    drawShadow(bx, by + 6, br + 3, ball.z);
+    drawShadow(bx, by + 6, br + 5, ball.z);
     const halo = ctx.createRadialGradient(bx, drawY - heightPx, 2, bx, drawY - heightPx, 34);
-    halo.addColorStop(0, flowShot ? 'rgba(242,201,76,0.65)' : 'rgba(255,255,255,0.45)');
+    halo.addColorStop(0, flowShot ? 'rgba(242,201,76,0.45)' : 'rgba(255,255,255,0.45)');
     halo.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = halo;
     ctx.beginPath();
@@ -1163,7 +1166,7 @@ export function createRenderer(canvas, camMode = 'flat') {
         ctx.lineTo(b.x, by);
         ctx.stroke();
       }
-      for (let i = 2; i < ball.trail.length; i += 4) {
+      for (let i = 2; i < ball.trail.length; i += 6) {
         const tp = proj(ball.trail[i].x, ball.trail[i].y);
         const off = Math.sin(time * 18 + i * 2.4) * 5;
         ctx.fillStyle = flowShot ? 'rgba(255,214,90,0.9)' : 'rgba(255,255,255,0.7)';
@@ -1172,16 +1175,14 @@ export function createRenderer(canvas, camMode = 'flat') {
         ctx.fill();
       }
     }
-    // V5.3 Ultimate: a Flow Shot reads as a release, not a still — three
-    // gold speed streaks stream behind the ball along its velocity, plus a
-    // pulsing outer ring, so the flight frame carries the shot's energy.
+    // Flow Shot flight: two gold speed streaks behind the ball plus a pulsing ring.
     if (flowShot && speed > 200) {
       const ang = Math.atan2(ball.vy, ball.vx);
       ctx.save();
       ctx.translate(bx, drawY - heightPx);
       ctx.rotate(ang);
-      for (let i = 0; i < 3; i += 1) {
-        const off = (i - 1) * 12;
+      for (let i = 0; i < 2; i += 1) {
+        const off = (i - 0.5) * 12;
         const len = 26 + i * 8;
         ctx.strokeStyle = `rgba(242,201,76,${0.75 - i * 0.2})`;
         ctx.lineWidth = 3 - i * 0.7;
@@ -1197,32 +1198,27 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.beginPath();
       ctx.arc(bx, drawY - heightPx, ringR, 0, Math.PI * 2);
       ctx.stroke();
-      // V5.3 Ball Polish: two restrained gold arcs (time-deterministic zigzags).
-      for (let s = 0; s < 2; s += 1) {
-        const a0 = time * 3 + s * Math.PI + (s === 0 ? -0.5 : 0.8);
-        const a1 = a0 + (Math.sin(time * 13 + s * 7) * 0.5);
-        const a2 = a0 + (Math.sin(time * 17 + s * 3) * 0.9);
-        const cx0 = bx + Math.cos(a0) * br * 0.95;
-        const cy0 = drawY - heightPx + Math.sin(a0) * br * 0.95;
-        const cx1 = bx + Math.cos(a1) * br * 1.5;
-        const cy1 = drawY - heightPx + Math.sin(a1) * br * 1.5;
-        const cx2 = bx + Math.cos(a2) * br * 1.95;
-        const cy2 = drawY - heightPx + Math.sin(a2) * br * 1.95;
-        ctx.strokeStyle = 'rgba(255,233,168,0.65)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(cx0, cy0);
-        ctx.lineTo(cx1, cy1);
-        ctx.lineTo(cx2, cy2);
-        ctx.stroke();
-      }
+      // One restrained gold arc (time-deterministic zigzag).
+      const a0 = time * 3 - 0.5;
+      const a1 = a0 + Math.sin(time * 13) * 0.5;
+      const a2 = a0 + Math.sin(time * 17) * 0.9;
+      const cx0 = bx + Math.cos(a0) * br * 0.95;
+      const cy0 = drawY - heightPx + Math.sin(a0) * br * 0.95;
+      const cx1 = bx + Math.cos(a1) * br * 1.5;
+      const cy1 = drawY - heightPx + Math.sin(a1) * br * 1.5;
+      const cx2 = bx + Math.cos(a2) * br * 1.95;
+      const cy2 = drawY - heightPx + Math.sin(a2) * br * 1.95;
+      ctx.strokeStyle = 'rgba(255,233,168,0.65)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx0, cy0);
+      ctx.lineTo(cx1, cy1);
+      ctx.lineTo(cx2, cy2);
+      ctx.stroke();
       ctx.strokeStyle = 'rgba(242,201,76,0.5)';
       ctx.lineWidth = Math.max(1.2, br * 0.06);
       ctx.beginPath();
       ctx.arc(bx, drawY - heightPx, br * 1.35, time * 2, time * 2 + Math.PI * 1.2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(bx, drawY - heightPx, br * 1.35, time * 2 + Math.PI, time * 2 + Math.PI * 2.1);
       ctx.stroke();
     }
     // Ball body: panel renderer, rotated by roll; stretch along velocity at speed.
@@ -1234,6 +1230,12 @@ export function createRenderer(canvas, camMode = 'flat') {
     if (stretch > 0) ctx.rotate(velAng);
     ctx.scale((1 + stretch) / Math.sqrt(squash), squash * (1 - stretch * 0.5));
     drawBallPanels(br, ballRoll, flowShot, time);
+    // Thin dark rim under the white ring, so the ball never blends into a line.
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, br + 2.5, 0, Math.PI * 2);
+    ctx.stroke();
     // High-contrast outer ring, so the ball never blends into a line.
     ctx.strokeStyle = flowShot ? 'rgba(242,201,76,1)' : 'rgba(255,255,255,0.95)';
     ctx.lineWidth = 3;
