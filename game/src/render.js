@@ -730,17 +730,24 @@ export function createRenderer(canvas, camMode = 'flat') {
     const kicking = player.kickFlash > 0;
     const diving = isKeeper && player.saveFlash > 0;
     const lunging = player.tackleTimer > 0.5;
+    const charging = controlled && ui && ui.flowReady && ui.charge > 0;
+    // Keeper counterplay: a live Flow Shot flying at his goal puts the
+    // keeper in a ready crouch, arms out — the save is telegraphed.
+    const flowThreat = isKeeper && state.ball.flowShot && !state.ball.owner
+      && ((player.side === 'home' && state.ball.vx < 0) || (player.side === 'away' && state.ball.vx > 0));
     // V5.3: a runner leans into the run (more at sprint), so the silhouette
     // reads as moving — not just legs swinging under a vertical torso.
     // A kick follows through hard (longer leg, deeper lean); a knee-slide
     // celebration leans forward; a slumped player hangs his head.
     const lean = kicking ? dir * 0.3 : lunging ? dir * 0.32
       : celebrating && celebStyle === 1 ? dir * 0.3 : slumped ? dir * 0.14
+      : charging ? -dir * (0.12 + 0.18 * ui.charge)
       : speedFactor > 0.05 ? dir * (0.08 + 0.14 * speedFactor) : 0;
+    const crouch = flowThreat ? 5 : 0;
     const feetY = player.y + 12 - jump;
-    const hipY = player.y - 2 - bob - jump;
-    const shoulderY = player.y - 24 - bob - jump;
-    const headY = player.y - 37 - bob - jump;
+    const hipY = player.y - 2 - bob - jump - crouch;
+    const shoulderY = player.y - 24 - bob - jump - crouch;
+    const headY = player.y - 37 - bob - jump - crouch;
 
     // V4: project the ground point once; the whole figure is drawn in screen
     // space shifted by (ground - world), so every absolute coordinate below
@@ -775,7 +782,10 @@ export function createRenderer(canvas, camMode = 'flat') {
     // Three heights per squad (0.94 / 1.00 / 1.06), scaled about the feet
     // point, so the shadow and the collision circle are untouched.
     const hScale = 0.94 + (player.index % 3) * 0.06;
-    ctx.scale(hScale, hScale);
+    // Build archetypes: keeper widest, forward broad, midfielder slim —
+    // silhouettes differ without colour (V6 Character-First).
+    const bScale = isKeeper ? 1.14 : player.role === 'forward' ? 1.08 : player.role === 'midfielder' ? 0.94 : 1;
+    ctx.scale(hScale * bScale, hScale);
     // V5.3: a diving keeper goes near-horizontal, arms out — a save pose,
     // not a slight tilt.
     if (diving) ctx.rotate(dir * 1.35);
@@ -852,6 +862,12 @@ export function createRenderer(canvas, camMode = 'flat') {
     } else if (diving) {
       ctx.beginPath(); ctx.moveTo(player.x - 10, shoulderY + 4); ctx.lineTo(player.x - 20, shoulderY - 6); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(player.x + 10, shoulderY + 4); ctx.lineTo(player.x + 20, shoulderY - 6); ctx.stroke();
+    } else if (charging) {
+      ctx.beginPath(); ctx.moveTo(player.x - 10, shoulderY + 4); ctx.lineTo(player.x - 18, shoulderY + 18); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(player.x + 10, shoulderY + 4); ctx.lineTo(player.x + 18, shoulderY + 18); ctx.stroke();
+    } else if (flowThreat) {
+      ctx.beginPath(); ctx.moveTo(player.x - 10, shoulderY + 4); ctx.lineTo(player.x - 24, shoulderY + 8); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(player.x + 10, shoulderY + 4); ctx.lineTo(player.x + 24, shoulderY + 8); ctx.stroke();
     } else if (slumped) {
       ctx.beginPath(); ctx.moveTo(player.x - 10, shoulderY + 4); ctx.lineTo(player.x - 13, shoulderY + 20); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(player.x + 10, shoulderY + 4); ctx.lineTo(player.x + 13, shoulderY + 20); ctx.stroke();
@@ -861,9 +877,11 @@ export function createRenderer(canvas, camMode = 'flat') {
     }
     // Keeper gloves.
     if (isKeeper) {
+      const gx = flowThreat ? 24 : 16;
+      const gy = flowThreat ? 8 : 16;
       ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(player.x - 16, shoulderY + 16 - swing * 0.7, 4, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(player.x + 16, shoulderY + 16 + swing * 0.7, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(player.x - gx, shoulderY + gy - swing * 0.7, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(player.x + gx, shoulderY + gy + swing * 0.7, 4, 0, Math.PI * 2); ctx.fill();
     }
     // Head + hair silhouette, facing the run direction; two eyes, a smile
     // and the classic shirt number for the role (1 / 4 / 8 / 10).
@@ -1023,7 +1041,7 @@ export function createRenderer(canvas, camMode = 'flat') {
     ctx.arc(0, 0, br, 0, Math.PI * 2);
     ctx.clip();
     ctx.rotate(rot);
-    const pr = br * 0.38;
+    const pr = flowShot ? br * 0.46 : br * 0.38;
     const hr = br * 0.34;
     const hd = br * 0.74;
     const seamW = Math.max(0.8, br * 0.035);
@@ -1058,20 +1076,6 @@ export function createRenderer(canvas, camMode = 'flat') {
       ctx.moveTo(Math.cos(a) * pr * 0.98, Math.sin(a) * pr * 0.98);
       ctx.lineTo(Math.cos(a) * br, Math.sin(a) * br);
       ctx.stroke();
-    }
-    if (flowShot) {
-      ctx.strokeStyle = 'rgba(255,236,160,0.95)';
-      ctx.lineWidth = Math.max(1, br * 0.045);
-      ctx.setLineDash([br * 0.22, br * 0.16]);
-      ctx.lineDashOffset = -time * br * 2.2;
-      for (let k = 0; k < 5; k += 1) {
-        const a = (k / 5) * Math.PI * 2 - Math.PI / 2;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * pr * 0.98, Math.sin(a) * pr * 0.98);
-        ctx.lineTo(Math.cos(a) * br, Math.sin(a) * br);
-        ctx.stroke();
-      }
-      ctx.setLineDash([]);
     }
     const shade = ctx.createRadialGradient(-br * 0.4, -br * 0.45, br * 0.2, br * 0.25, br * 0.3, br * 1.15);
     shade.addColorStop(0, 'rgba(255,255,255,0.10)');
@@ -1419,6 +1423,7 @@ export function createRenderer(canvas, camMode = 'flat') {
       roundRect(ctx, cx, cardY, cardW, cardH, 12);
       ctx.stroke();
       drawBust(cx + 40, cardY + cardH / 2 + 6, team, SKINS[i], i === 0 ? 'afro' : 'headband', 1);
+      drawBadge(cx + cardW - 34, cardY + cardH / 2, 16, team);
       ctx.fillStyle = PALETTE.text;
       ctx.font = `800 19px ${FONT}`;
       ctx.textAlign = 'left';
@@ -1782,6 +1787,22 @@ export function createRenderer(canvas, camMode = 'flat') {
       // the KICKOFF! logo, which reads as a bug on a title screen.
       if (screen !== SCREEN_TITLE) drawScoreboard(state, ui, screen);
       if (screen === SCREEN_PLAY) drawHint(state);
+      // V6: the Flow Shot release gets a big event title — the signature
+      // moment reads as an event, not a label. Only while a real Flow Shot
+      // is flying (ui.flowShot is the ball's live flag, never staged).
+      if (screen === SCREEN_PLAY && ui.flowShot && state.ball.owner == null) {
+        ctx.save();
+        ctx.globalAlpha = ui && ui.reduceShake ? 0.95 : 0.92 + Math.sin(time * 10) * 0.08;
+        ctx.font = `900 44px ${FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = 'rgba(10,18,30,0.9)';
+        ctx.strokeText('FLOW SHOT!', W / 2, 168);
+        ctx.fillStyle = PALETTE.gold;
+        ctx.fillText('FLOW SHOT!', W / 2, 168);
+        ctx.restore();
+      }
       if (ui.banner) drawBanner(ui.banner, time);
       if (ui.countdown !== null && ui.countdown !== undefined && screen === SCREEN_PLAY) {
         drawCountdown(ui.countdown);
